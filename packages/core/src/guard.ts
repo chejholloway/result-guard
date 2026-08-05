@@ -5,8 +5,9 @@ export type MapError<E> = (e: unknown) => E;
 
 /**
  * Type guard for values that are already a neverthrow Result/ResultAsync.
- * Used so guard() never double-wraps a value a caller already returned
- * as a Result (e.g. when composing guarded functions).
+ * Used so a caller-supplied `mapError` receives the *original* thrown value
+ * (the spec-literal contract: guard() never re-wraps or flattens a value a
+ * caller already produced as a Result).
  */
 function isResultLike(value: unknown): value is { isOk: () => boolean } {
   return (
@@ -22,8 +23,7 @@ function isResultLike(value: unknown): value is { isOk: () => boolean } {
  * `{ then() {} }` objects are not `instanceof Promise` but still need to be
  * awaited and unwrapped. Anything with a callable `then` is treated as
  * async here. (This also catches neverthrow's `ResultAsync`, which is a
- * thenable but not `instanceof Promise`, so double-guarding an async
- * guarded fn would otherwise wrap it as `Ok(ResultAsync)`.)
+ * thenable but not `instanceof Promise`.)
  */
 function isThenable(value: unknown): value is PromiseLike<unknown> {
   return (
@@ -77,6 +77,23 @@ export function guard<Args extends unknown[], T, E = DefaultGuardError>(
   mapError?: MapError<E>
 ): (...args: Args) => Result<T, E>;
 
+// Overload 3: fn returns a `Result<T, X>` (or `ResultAsync<T, X>`) directly.
+// Spec-literal contract: guard() passes the caller's own Result straight
+// through as the *value* it wraps -- it does NOT flatten it into Result<T, X>
+// and it does NOT re-wrap it. The result is therefore Result<Result<T, X>, E2>
+// (sync) or ResultAsync<ResultAsync<T, X>, E2> (async), where E2 is the error
+// type of this outer guard's own mapError. This makes double-guarding
+// `guard(guard(fn))` explicit and type-honest rather than silently nested.
+export function guard<Args extends unknown[], T, X, E = DefaultGuardError>(
+  fn: (...args: Args) => Result<T, X>,
+  mapError?: MapError<E>
+): (...args: Args) => Result<Result<T, X>, E>;
+
+export function guard<Args extends unknown[], T, X, E = DefaultGuardError>(
+  fn: (...args: Args) => ResultAsync<T, X>,
+  mapError?: MapError<E>
+): (...args: Args) => ResultAsync<ResultAsync<T, X>, E>;
+
 // Implementation signature (not part of the public call-site type).
 export function guard(
   fn: (...args: unknown[]) => unknown,
@@ -93,34 +110,27 @@ export function guard(
       // a rejected promise before this catch block ever sees it.
       //
       // A function that *throws* a Result (instead of returning one) has
-      // already produced a structured failure value, so don't run it
-      // through mapError -- that would yield Err(mapError(Result)) and
-      // bury the real error inside a default-shaped cause. Preserve it.
-      if (isResultLike(e)) return err(e as any);
+      // already produced a structured value, so don't run it through
+      // mapError -- that would yield Err(Result) and bury the real error.
+      // Preserve it verbatim: `throw ok(1)` becomes Ok(1), `throw err(x)`
+      // becomes Err(x), with the thrown Result's own type carried through.
+      if (isResultLike(e)) return e;
       return err(safeMapError(mapError, e));
     }
 
     if (isThenable(raw)) {
-      // The awaited value might itself already be a Result -- this
-      // happens when fn is async and internally returns another guarded
-      // (async) call's ResultAsync (which JS's promise resolution
-      // procedure unwraps to a plain Result by the time we see it here),
-      // or when fn returns a thenable that resolves to a Result.
-      // fromPromise() has no way to know that on its own, so flatten it
-      // ourselves instead of producing Ok(Result(...)). This branch also
-      // catches ResultAsync itself (a thenable, not instanceof Promise),
-      // so double-guarding an async guarded fn stays single-wrapped.
+      // Await and unwrap async values. If fn returns a ResultAsync, it
+      // resolves to a plain Result -- that Result is just the value this
+      // guard wraps (it becomes Result<Result<T, X>, E2>), so we do NOT
+      // flatten it. Likewise a thenable that resolves to a Result.
       return fromPromise(raw, (e) => safeMapError(mapError, e)).andThen((value) =>
-        isResultLike(value) ? (value as Result<unknown, unknown>) : ok(value)
+        ok(value)
       );
     }
 
-    if (isResultLike(raw)) {
-      // fn already returned a Result synchronously (likely composed from
-      // another guarded call) -- pass it through instead of wrapping it.
-      return raw;
-    }
-
+    // fn returned a value (which may itself be a Result/ResultAsync -- in
+    // which case it is wrapped as-is, per the spec-literal contract). Wrap
+    // it as the success value of this guard's own Result.
     return ok(raw);
   };
 }

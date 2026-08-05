@@ -1,4 +1,4 @@
-# result-guard
+# @chejholloway/result-guard
 
 Rust-like `Result`-based error handling for JS/TS, built on [neverthrow](https://github.com/supermacro/neverthrow) instead of reimplementing it.
 
@@ -6,39 +6,45 @@ Rust-like `Result`-based error handling for JS/TS, built on [neverthrow](https:/
 
 `throw` is invisible to the type system. A function's signature says nothing about what it can fail with, or whether it can fail at all — you find out at runtime, usually in production, usually from a stack trace with no context. Nothing forces the caller to handle the failure case. `try/catch` works, but it doesn't compose: wrap three async calls and you either nest three `try/catch` blocks or write one giant one that can't tell which call actually failed.
 
-I've been learning Rust on the side, and the thing that's actually stuck with me isn't the borrow checker, it's `Result<T, E>`. A function that can fail says so in its return type. The compiler won't let you touch the success value without handling the failure first. There's no ambiguity about what "handling an error" even means — you either match on it or you don't compile.
-
 JS can't give you that at the language level. But it can get close: return failures as values instead of throwing them, compose them without branching at every step, and use tooling to catch the one thing the type system alone can't enforce — someone dropping a `Result` on the floor and never checking it. That's what this is.
 
 ## What's here
 
-Three packages, independently usable:
+Three packages, independently usable (all published under the `@chejholloway` npm scope):
 
 | Package | What it does |
 | --- | --- |
-| [`result-guard`](./packages/core) | `guard()` wraps a throwing function so it returns `Result`/`ResultAsync` instead. `@ResultGuard()` is the same thing as a class method decorator. |
-| [`result-guard-vitest`](./packages/vitest) | Vitest matchers for `Result` values: `toBeOk`, `toBeErr`, `toMatchOk`, `toMatchErr`. |
-| `eslint-plugin-result-guard` | An ESLint rule, `no-unhandled-result`, that flags a `Result`/`ResultAsync` value that's silently dropped instead of checked or explicitly discarded. |
+| [`@chejholloway/result-guard`](./packages/core) | `guard()` wraps a throwing function so it returns `Result`/`ResultAsync` instead. `@ResultGuard()` is the same thing as a class method decorator. |
+| [`@chejholloway/result-guard-vitest`](./packages/vitest) | Vitest **and** Jest matchers for `Result` values: `toBeOk`, `toBeErr`, `toMatchOk`, `toMatchErr`. |
+| `@chejholloway/eslint-plugin-result-guard` | ESLint rules: `no-unhandled-result` flags a `Result`/`ResultAsync` value that's silently dropped instead of checked or explicitly discarded, and `no-unchecked-result-access` (phase-2 scaffold — see below). |
 
-## Quick example
+## Intended audience
 
-Code you don't control (or don't want to rewrite) still throws:
+- **Application and library authors** who want typed, composable error handling in TS/JS without rewriting every throwing call site by hand. You keep your existing `throw`-based code (or third-party code you don't control) and wrap it at the boundary with `guard()`.
+- **Teams standardizing on [`neverthrow`](https://github.com/supermacro/neverthrow)** who want the missing ergonomics layer: correct sync/async type inference, a class-method decorator, test matchers, and a lint rule that enforces "don't drop a `Result`".
+- **Maintainers migrating a legacy codebase** — the bundled **codemod** rewrites throw-based functions into `Result`-returning ones so adoption isn't all manual.
+- **Not** for you if you want a full effect/validation system, or if you need generator/async-generator guarding (explicitly out of scope — see [Scope & Limitations](#scope--limitations)).
+
+## Quick start
+
+```sh
+pnpm add @chejholloway/result-guard
+pnpm add -D @chejholloway/result-guard-vitest   # if you use Vitest or Jest
+pnpm add -D @chejholloway/eslint-plugin-result-guard eslint
+```
+
+### Guard a throwing function
 
 ```ts
+import { guard } from "@chejholloway/result-guard";
+
 async function callPaymentGateway(orderId: string) {
   const res = await fetch(`https://payments.example.com/charge/${orderId}`);
   if (!res.ok) throw new Error(`gateway returned ${res.status}`);
   return res.json();
 }
-```
-
-Wrap it once, and it joins the same composable world as everything else built on `neverthrow`:
-
-```ts
-import { guard } from "result-guard";
 
 const guardedCharge = guard(callPaymentGateway);
-
 const result = await guardedCharge(orderId);
 
 result.match(
@@ -49,6 +55,45 @@ result.match(
 
 No `try/catch`. One `await`, one `.match()`. `error` is typed — `guard()` defaults to a small `DefaultGuardError` shape (`{ kind: "error", name, message, cause }` or `{ kind: "unknown", cause }`) rather than bare `unknown`, and you can fully replace that with your own typed errors by passing a second argument: `guard(fn, mapError)`.
 
+### Class method decorator
+
+```ts
+import { ResultGuard } from "@chejholloway/result-guard";
+
+class Repo {
+  @ResultGuard()
+  static load(id: string) {
+    if (!id) throw new Error("missing id");
+    return { id };
+  }
+}
+```
+
+`@ResultGuard()` uses the TC39 stage-3 decorator shape (`experimentalDecorators: false`).
+
+### Matchers (Vitest or Jest)
+
+```ts
+import "@chejholloway/result-guard-vitest"; // registers toBeOk/toBeErr/... (Vitest setupFiles)
+// or, for Jest: setupFilesAfterEnv: ["@chejholloway/result-guard-vitest/jest.setup.cjs"]
+
+expect(guarded()).toBeOk();
+expect(guarded()).toMatchOk({ id: 1 });
+expect(guardedErr()).toBeErr();
+```
+
+### ESLint
+
+```js
+// eslint.config.js (flat config)
+import resultGuard from "@chejholloway/eslint-plugin-result-guard";
+
+export default [
+  { plugins: { "result-guard": resultGuard } },
+  { rules: { "result-guard/no-unhandled-result": "error" } },
+];
+```
+
 ## Design decisions, and why
 
 **The wrapper isn't the point — `neverthrow` already ships `fromThrowable`/`fromPromise` that do most of this.** This library's actual job is getting the *type inference* right on top of that (sync stays `Result`, async becomes `ResultAsync`, nothing gets silently forced into a `Promise` it wasn't) and shipping the ergonomics layer around it: the decorator, the matchers, the lint rule.
@@ -57,22 +102,59 @@ No `try/catch`. One `await`, one `.match()`. `error` is typed — `guard()` defa
 
 **Default errors stay honest.** The only thing genuinely inferable from an arbitrary `catch (e)`, with no knowledge of the call site, is whether `e` was a real `Error` instance. `DefaultGuardError` stops exactly there. It does not try to guess whether something was a validation error, a network error, or a database error from shape or message content — a library that claims to infer that from a generic wrapper is either overfitting to one framework's exceptions or handing you a type that looks more precise than it is.
 
-**The lint rule is where "Rust-like" is actually earned.** TypeScript's type system won't force anyone to look at the `Err` branch — there's no equivalent of `#[must_use]`. `no-unhandled-result` is the enforcement mechanism for that. It currently catches the clean case (a `Result` dropped as a bare statement) and not the sneakier one (captured in a variable, never checked before an unsafe `.value` access) — that needs real control-flow analysis and is scoped as a later, separate rule.
+**The lint rule is where "Rust-like" is actually earned.** TypeScript's type system won't force anyone to look at the `Err` branch — there's no equivalent of `#[must_use]`. `no-unhandled-result` is the enforcement mechanism for that.
 
-## Scope
+## Scope & Limitations
 
-`guard()` is for plain functions (sync or async) and class methods. It is **not**
-special-cased for generators or async generators — passing a generator function wraps the
-generator object as `Ok(theGenerator)`, it does not iterate or await it. That's a
-deliberate v1 non-goal, not an oversight: generator control flow (lazy `yield`, iteration,
-`next()`-driven stepping) doesn't map onto a single `Result`/`ResultAsync` the way a
-function's return value does, and `guard(fn)`'s whole job is "wrap the return value."
-If you need to guard generator-based code, call `.next()` (or iterate) explicitly and
-`guard()` the step function. See `STATUS.md` for the test that locks this behavior.
+### `guard()` is strict and value-honest
+
+`guard()` **does not** flatten or re-wrap a value it's already given as a `Result`, and it **does not** unwrap a `Result` that is *thrown*. The spec-literal contract:
+
+- Returning a `Result`/`ResultAsync` from the wrapped function passes it through as that function's *value* — `guard(guard(fn))` is `Result<Result<T, E1>, E2>`, not a flattened `Result<T, ...>`.
+- Throwing a `Result` returns it **verbatim** — `throw ok(1)` yields `Ok(1)`; `throw err(x)` yields `Err(x)`. The thrown `Result`'s own type is carried through; it is never re-wrapped in a default-shaped `Err`.
+
+This is deliberate: double-guarding and throwing-`Result` are explicit and type-honest rather than silently nested. See [`STATUS.md`](./STATUS.md) for the audit.
+
+### Generators / async generators (out of scope for v1)
+
+`guard()` is for plain functions (sync or async) and class methods. It is **not** special-cased for generators or async generators — passing a generator function wraps the generator object as `Ok(theGenerator)`, it does not iterate or await it. That's a deliberate v1 non-goal, not an oversight: generator control flow (lazy `yield`, iteration, `next()`-driven stepping) doesn't map onto a single `Result`/`ResultAsync` the way a function's return value does, and `guard(fn)`'s whole job is "wrap the return value." If you need to guard generator-based code, call `.next()` (or iterate) explicitly and `guard()` the step function. The test in `packages/core/test/guard.edge.test.ts` locks this behavior.
+
+### Flow analysis (phase 2 — scaffold only)
+
+`no-unchecked-result-access` is **not implemented yet**. It is registered so enabling it fails loudly (it reports a "not implemented" error on every file) instead of silently passing. The intended detection is the sneakier case `no-unhandled-result` can't catch: a `Result` captured in a variable and accessed via `.value`/`.error` before being checked,
+
+```ts
+const r = doWork();
+return r.value; // r may be an Err — unsafe
+```
+
+That needs real control-flow analysis and is scoped as a later, separate rule.
+
+## Codemod
+
+A CLI rewrites throw-based functions in a file into `Result`-returning functions (throw → `return err(...)`, early return → `return ok(...)`, body wrapped in `try/catch` returning `err(e)`). It is conservative: it only touches function/arrow bodies and never renames or removes code. Review the output before shipping.
+
+```sh
+pnpm run codemod path/to/module.ts path/to/module.guarded.ts
+```
+
+The codemod output emits `ok(...)`/`err(...)` calls; add `import { ok, err } from "@chejholloway/result-guard"` (or `neverthrow`) to the result, then adjust signatures to `Result<T, ...>` by hand.
+
+## Publishing
+
+Releases are cut from `main`:
+
+1. Ensure the checklist is green: `pnpm run test` (runs all suites **and** typecheck across Vitest + Jest), `pnpm run build`, `pnpm run lint`.
+2. Bump versions: `pnpm -r exec npm version <patch|minor|major> --git-tag-version false`, then commit.
+3. Tag & push: `git tag vX.Y.Z && git push origin main && git push origin vX.Y.Z`.
+4. Publish: `pnpm -r publish --access public`.
+5. CI verifies the **published tarballs** (not just the source): it packs each package, installs from the tarball in a clean dir, and re-runs the suites to confirm `dist/` behaves like the source tests did.
+
+`CHANGELOG.md` is generated from `git log` since the last tag via `pnpm run changelog`.
 
 ## Status
 
-All three packages are fully tested and green — see [`STATUS.md`](./STATUS.md) for exactly what's verified, what tradeoffs were made deliberately, and what isn't built yet.
+All three packages are fully tested and green — see [`STATUS.md`](./STATUS.md) for exactly what's verified, the edge-case audit, what tradeoffs were made deliberately, and what isn't built yet. For copy-paste usage patterns, see [`USAGE.md`](./USAGE.md).
 
 ## License
 

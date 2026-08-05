@@ -13,7 +13,7 @@ export default defineConfig({
   // core immediately.
   resolve: {
     alias: {
-      "result-guard": resolve(process.cwd(), "../core/src/index.ts"),
+      "@chejholloway/result-guard": resolve(process.cwd(), "../core/src/index.ts"),
     },
   },
 });

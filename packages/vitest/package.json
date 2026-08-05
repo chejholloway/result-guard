@@ -1,12 +1,12 @@
 {
-  "name": "result-guard-vitest",
+  "name": "@chejholloway/result-guard-vitest",
   "version": "0.1.0",
   "description": "Vitest matchers for asserting on neverthrow Result/ResultAsync values: toBeOk, toBeErr, toMatchOk, toMatchErr.",
   "type": "module",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/yourname/result-guard.git",
+    "url": "git+https://github.com/chejholloway/result-guard.git",
     "directory": "packages/vitest"
   },
   "keywords": ["vitest", "result", "neverthrow", "testing", "matchers"],
@@ -16,13 +16,16 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    }
+    },
+    "./jest.setup.cjs": "./jest.setup.cjs"
   },
-  "files": ["dist"],
+  "files": ["dist", "jest.setup.cjs"],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "lint:self": "eslint . --ext .ts,.tsx",
+    "test": "vitest run",
+    "test:jest": "jest --config jest.config.cjs"
   },
   "dependencies": {
     "neverthrow": "^8.1.1"
@@ -31,8 +34,12 @@
     "vitest": ">=1.0.0"
   },
   "devDependencies": {
-    "result-guard": "workspace:*",
+    "@chejholloway/result-guard": "workspace:*",
     "typescript": "^5.6.3",
-    "vitest": "^2.1.4"
+    "vitest": "^2.1.4",
+    "jest": "^29.7.0",
+    "ts-jest": "^29.2.5",
+    "@types/jest": "^29.5.14",
+    "@types/node": "^22.9.0"
   }
 }

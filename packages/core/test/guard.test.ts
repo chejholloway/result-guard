@@ -85,14 +85,19 @@ describe("guard() - composition", () => {
     return guardedInner(id);
   }
 
-  it("does not double-wrap a Result returned from a composed guarded call", async () => {
+  it("does not flatten a ResultAsync returned from a composed guarded call", async () => {
     const guardedOuter = guard(outer as unknown as (id: string) => Promise<{ id: string }>);
     const result = await guardedOuter("42");
     expect(result.isOk()).toBe(true);
     if (result.isOk()) {
-      // If double-wrapping happened, .value would itself be a Result,
-      // not the plain { id } object.
-      expect(result.value).toEqual({ id: "42" });
+      // Spec-literal: `outer` returns a ResultAsync, which is this guard's
+      // *value* -- so result.value is itself a ResultAsync, not the raw
+      // { id } object. One ResultAsync wrapper around another (never
+      // flattened to a plain value, never double-wrapped into Ok(Result)).
+      const inner = result.value as unknown as { isOk: () => boolean; value: unknown };
+      expect(typeof inner.isOk).toBe("function");
+      expect(inner.isOk()).toBe(true);
+      if (inner.isOk()) expect(inner.value).toEqual({ id: "42" });
     }
   });
 });

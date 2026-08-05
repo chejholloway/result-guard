@@ -35,8 +35,37 @@ describe("guard() type inference", () => {
       return 1;
     }
     const guarded = guard(sync);
-    // If this ever regresses to returning a Promise for sync input,
+    // If this ever regressed to returning a Promise for sync input,
     // this line stops compiling.
     expectTypeOf(guarded()).not.toMatchTypeOf<Promise<unknown>>();
+  });
+
+  it("infers ResultAsync<T, E> for a function returning a non-native thenable", () => {
+    // A hand-rolled / Bluebird-style thenable (PromiseLike but not the
+    // native Promise overload) must still resolve to ResultAsync<T, E>
+    // and be awaited, not wrapped as Ok(theThenable).
+    function withCustomThenable(): PromiseLike<number> {
+      return {
+        then(onFulfilled: (v: number) => unknown) {
+          return Promise.resolve().then(() => onFulfilled(1));
+        },
+      };
+    }
+    const guarded = guard(withCustomThenable);
+    expectTypeOf(guarded()).toEqualTypeOf<ResultAsync<number, DefaultGuardError>>();
+  });
+
+  it("double-guarding yields a single (nested) Result, not a flattened one", () => {
+    function parse(x: string): number {
+      return Number(x);
+    }
+    const inner = guard(parse);
+    const double = guard(inner);
+    // Spec-literal: the inner Result is the outer guard's *value*, so the
+    // type is Result<Result<number, DefaultGuardError>, DefaultGuardError>.
+    // It must NOT be flattened to Result<number, ...>.
+    expectTypeOf(double("1")).toEqualTypeOf<
+      Result<Result<number, DefaultGuardError>, DefaultGuardError>
+    >();
   });
 });

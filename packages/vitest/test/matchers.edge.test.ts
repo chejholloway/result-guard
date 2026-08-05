@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { guard } from "result-guard";
+import { guard } from "@chejholloway/result-guard";
 import { ok, err } from "neverthrow";
 
 describe("matchers - negation", () => {

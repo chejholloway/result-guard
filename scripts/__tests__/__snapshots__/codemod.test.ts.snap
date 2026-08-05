@@ -1,0 +1,31 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`codemod > produces stable, reviewed output (snapshot) 1`] = `
+"// A throw-based module. The codemod should migrate these to functions
+// that return a neverthrow Result instead of throwing.
+export function parseJson(json: string): {
+    id: number;
+} {
+    try {
+        const value = JSON.parse(json);
+        if (typeof value.id !== "number") {
+            return err(new Error("id must be a number"));
+        }
+        return ok(value);
+    }
+    catch (e) {
+        return err(e);
+    }
+}
+export const fetchUser = (id: string) => {
+    try {
+        if (!id)
+            return err(new Error("missing id"));
+        return ok({ id });
+    }
+    catch (e) {
+        return err(e);
+    }
+};
+"
+`;

@@ -3,7 +3,7 @@ import type { TSESTree } from "@typescript-eslint/utils";
 
 const createRule = ESLintUtils.RuleCreator(
   (name) =>
-    `https://github.com/yourname/result-guard/blob/main/packages/eslint-plugin/docs/rules/${name}.md`
+    `https://github.com/chejholloway/result-guard/blob/main/packages/eslint-plugin/docs/rules/${name}.md`
 );
 
 // "Result"/"ResultAsync" cover values typed through the union alias

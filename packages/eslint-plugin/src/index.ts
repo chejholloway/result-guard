@@ -1,4 +1,5 @@
 import { noUnhandledResult } from "./rules/no-unhandled-result";
+import { noUncheckedResultAccess } from "./rules/no-unchecked-result-access";
 
 const plugin = {
   meta: {
@@ -6,6 +7,7 @@ const plugin = {
   },
   rules: {
     "no-unhandled-result": noUnhandledResult,
+    "no-unchecked-result-access": noUncheckedResultAccess,
   },
 };
 

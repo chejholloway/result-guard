@@ -3,4 +3,5 @@ dist/
 *.tsbuildinfo
 .DS_Store
 coverage/
-archived/
+PLAN.md
+prompt.md

@@ -34,10 +34,12 @@ Written as failing tests first, then fixed. See `guard.edge.test.ts` /
   (callable `.then`), so any thenable is awaited and unwrapped through `fromPromise`.
   A new `PromiseLike<T>` overload means a fn returning a custom thenable is typed as
   `ResultAsync<T, E>` rather than `Result<TheThenable>`.
-- **A function that *throws* a `Result` is now preserved.** Previously
-  `throw err(...)` was run through `mapError`, yielding `Err(mapError(thatResult))` and
-  burying the real error inside a default-shaped `cause`. The catch now detects a thrown
-  `Result` (via `isResultLike`) and returns `err(thrown)` directly.
+- **A function that *throws* a `Result` is preserved verbatim (spec-literal).** The
+  catch detects a thrown `Result` (via `isResultLike`) and returns it **as-is** — so
+  `throw ok(1)` yields `Ok(1)` and `throw err(x)` yields `Err(x)`, with the thrown
+  `Result`'s own type carried through. It is never run through `mapError` and never
+  re-wrapped in a default-shaped `Err`. (This supersedes the earlier "flatten"
+  behavior that returned `err(thrown)`.)
 - **`mapError` throwing is now contained.** An exception inside the caller's `mapError`
   used to escape `guard()` entirely (sync path) or surface as an unhandled rejection
   (async path) — defeating the point. Both paths now route through `safeMapError()`,
@@ -45,8 +47,13 @@ Written as failing tests first, then fixed. See `guard.edge.test.ts` /
 - **Async double-guarding no longer double-wraps.** `guard(guard(fn))` where the inner
   fn is async returned `Ok(ResultAsync)` because `ResultAsync` is a thenable but lacks
   `isOk`, so neither the `instanceof Promise` nor the `isResultLike` branch caught it.
-  The thenable duck-type fix above routes it through `fromPromise(...).andThen(flatten)`,
-  so it stays single-wrapped. Sync double-guarding already passed through correctly.
+  The thenable duck-type fix above routes it through `fromPromise(...).andThen(passthrough)`,
+  so it stays **single-wrapped** (one `ResultAsync` around the inner `ResultAsync`).
+  Sync double-guarding already passed through correctly.
+  **Spec-literal note:** `guard(guard(fn))` does **not** flatten to `Result<T, ...>` —
+  the inner `Result` is the outer guard's *value*, so the type is
+  `Result<Result<T, E1>, E2>`. This is the chosen, type-honest contract (see
+  "Breaking change — spec-literal guard" below), locked by `guard.test-d.ts`.
 
 **Confirmed not a bug (tests added to lock behavior):**
 
@@ -61,7 +68,7 @@ Written as failing tests first, then fixed. See `guard.edge.test.ts` /
 
 ## packages/vitest — verified, all green
 
-`pnpm --filter result-guard-vitest test` (19 tests: matchers.test.ts, matchers.edge.test.ts)
+`pnpm --filter @chejholloway/result-guard-vitest test` (19 tests: matchers.test.ts, matchers.edge.test.ts)
 
 - toBeOk / toBeErr / toMatchOk / toMatchErr, tested against real `guard()` output.
 - Confirmed `ResultAsync` has no synchronous `isOk`/`isErr`, so the matcher gives a
@@ -81,15 +88,15 @@ Written as failing tests first, then fixed. See `guard.edge.test.ts` /
   boundaries verified for `toMatchOk`/`toMatchErr` and `toBeOk`/`toBeErr`.
 
 **Test-infra fix (this session):** the vitest package depends on the unbuilt
-`result-guard` workspace package (`main` points at `./dist`). `packages/vitest/vitest.config.ts`
-now adds a Vite `resolve.alias` mapping `result-guard` → `../core/src/index.ts`, so the
+`@chejholloway/result-guard` workspace package (`main` points at `./dist`). `packages/vitest/vitest.config.ts`
+now adds a Vite `resolve.alias` mapping `@chejholloway/result-guard` → `../core/src/index.ts`, so the
 matcher tests run against current `core` source with no build step. (Without this, the
 suite failed to resolve `result-guard` in a fresh checkout.) Publishing still relies on
 `./dist` after `pnpm -r run build`.
 
 ## packages/eslint-plugin — verified, all green
 
-`pnpm --filter eslint-plugin-result-guard test` (13 tests: no-unhandled-result.test.ts)
+`pnpm --filter @chejholloway/eslint-plugin-result-guard test` (13 tests: no-unhandled-result.test.ts)
 
 - `no-unhandled-result.ts`: flags a bare `Result`/`ResultAsync`/`Ok`/`Err`-typed
   expression statement that isn't checked, chained, awaited-and-checked, or
@@ -125,11 +132,73 @@ suite failed to resolve `result-guard` in a fresh checkout.) Publishing still re
   that needs real flow analysis and was scoped out as a phase-2 rule
   (`no-unchecked-result-access` or similar).
 
+## Breaking change — spec-literal guard (this release)
+
+The guard wrap behavior was changed from "flatten" to **spec-literal** at the user's
+explicit direction (the earlier `dfe0640` audit had flattened, treating it as a bug fix):
+
+- `guard()` does **not** flatten a `Result`/`ResultAsync` it is given as input. A `Result`
+  passes through as the guard's *value* (`guard(guard(fn))` is
+  `Result<Result<T, E1>, E2>`; `guard(() => someResultAsync)` is `ResultAsync<ResultAsync<T, E1>, E2>`).
+- A `Result` that is *thrown* is returned verbatim (`throw ok(1)` → `Ok(1)`), not
+  re-wrapped as `Err`.
+
+Rationale: double-guarding and throwing-`Result` are common, and silently nesting or
+re-wrapping them hid the caller's actual type. The spec-literal contract makes both
+explicit and type-honest. This is a **behavioral** change from the audited code, so the
+type tests in `guard.test-d.ts` and the edge tests in `guard.edge.test.ts` were updated
+accordingly and now lock the new contract. Status: **fixed / intentional**, landed in
+this release (commit pending — see `CHANGELOG.md`).
+
+## Completion work (this release)
+
+**Packages renamed to the `@chejholloway/*` npm scope** (the unscoped `result-guard` name
+is owned by another user on npm). `result-guard` → `@chejholloway/result-guard`,
+`result-guard-vitest` → `@chejholloway/result-guard-vitest`,
+`eslint-plugin-result-guard` → `@chejholloway/eslint-plugin-result-guard`. Package
+`repository.url` fields and the `no-unhandled-result` docs URL were updated to
+`chejholloway`. Each package gained a `lint:self` script; the root gained `lint`,
+`prepublishOnly`, `codemod`, and `changelog` scripts.
+
+**Codemod (`scripts/codemod.ts`, `pnpm run codemod`).** Migrates throw-based functions in
+a file into `Result`-returning functions: `throw x` → `return err(x)`, early
+`return v` → `return ok(v)`, and the body is wrapped in `try/catch` returning `err(e)`.
+Implemented with the TypeScript compiler API; it only touches function/arrow bodies and
+never renames or removes code. Verified by `scripts/__tests__/codemod.test.ts`, which
+transforms a fixture, asserts the output compiles (transpile) and behaves as
+`Result`-returning functions (Ok on success, `Err` on throw), and snapshots the output.
+Status: **built / tested**.
+
+**Jest support (does not break Vitest).** `packages/vitest` now ships a shared matcher
+core (`src/core.ts`) with two thin adapters — `src/matchers.ts` (Vitest) and
+`jest.setup.cjs` (Jest). `jest.config.cjs` maps `@chejholloway/result-guard` → core source
+and `vitest` → Jest globals, so the **same 19 tests** run under both runners. `pnpm test:jest`
+runs them; CI runs Vitest and Jest in parallel. Status: **built / tested** (19 + 19 green).
+
+**Flow-analysis rule scaffold (`no-unchecked-result-access`).** Registered in the plugin
+(`packages/eslint-plugin/src/rules/no-unchecked-result-access.ts`) with `meta.messages.notImplemented`.
+It does **not** perform real detection yet; it reports a clear "not implemented" message on
+every file so enabling it fails loudly instead of passing vacuously. The intended detection
+(`const r = doWork(); r.value;` where `r` may be `Err`) is documented in the test file and
+README "Future work". Verified by `no-unchecked-result-access.test.ts`. Status: **scaffold
+(phase 2)**.
+
+**Generator non-goal locked.** `guard.edge.test.ts` asserts `guard(genFn)` →
+`Ok(theGenerator)`; README "Scope & Limitations" documents it as an intentional v1
+non-goal. Status: **confirmed / documented**.
+
+**Changelog automation (`scripts/generate-changelog.ts`, `pnpm run changelog`).** Reads
+`git log` since the last tag (or all commits if untagged) and injects a dated
+`## Unreleased` section into `CHANGELOG.md` (idempotent). CI runs it and fails if the
+changelog isn't updated for the release. Status: **built**.
+
 ## Not built yet
 
-- Codemod to migrate an existing throw-based module to Result-returning functions.
-- Jest / Karma support — intentionally deferred until Vitest support gets real usage.
-- The `no-unchecked-result-access` flow-analysis rule (see eslint-plugin note above).
-- **Generators / async generators in `guard()`.** Out of scope for v1 (see README
+- **The `no-unchecked-result-access` flow-analysis rule** — only the scaffold exists; the
+  real control-flow pass (track whether a `Result` binding is checked before `.value`/`.error`
+  access) is deferred to phase 2.
+- **Karma (or other runners)** — Vitest + Jest are the supported matchers. Other runners
+  deferred until there's demand.
+- **Generators / async generators in `guard()`** remain out of scope for v1 (see README
   "Scope"). A generator fn is wrapped as `Ok(theGenerator)`; if you need to guard
   generator-based code, call `.next()` / iterate explicitly and guard the step function.
