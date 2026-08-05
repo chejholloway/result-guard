@@ -1,5 +1,6 @@
 import * as ts from "typescript";
 import { resolve, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 
 /**
@@ -124,7 +125,16 @@ export function transformSource(source: string, fileName = "module.ts"): string 
 }
 
 // --- CLI ---
-if (import.meta.url === `file://${process.argv[1]}`) {
+// `import.meta.url` is a `file://` URL while `process.argv[1]` is an OS path.
+// Comparing them verbatim only works when the runner happens to put a
+// `file://` path in argv[1] (POSIX `tsx`); on Windows (`file:///C:/...` vs
+// `C:\...`) the check never matched, so the CLI silently did nothing.
+// Normalize both sides to absolute paths for a portable main-module check.
+const isMain =
+  process.argv[1] !== undefined &&
+  resolve(fileURLToPath(import.meta.url)) === resolve(process.argv[1]);
+
+if (isMain) {
   const args = process.argv.slice(2);
   if (args.length < 1) {
     console.error("Usage: codemod <input.ts> [output.ts]");

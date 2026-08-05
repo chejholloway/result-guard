@@ -1,5 +1,5 @@
 import { Result, ResultAsync, ok, err, fromPromise } from "neverthrow";
-import { defaultMapError, type DefaultGuardError } from "./default-error";
+import { defaultMapError, type DefaultGuardError } from "./default-error.ts";
 
 export type MapError<E> = (e: unknown) => E;
 

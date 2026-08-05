@@ -2,7 +2,7 @@
 // Consumers add it to their Vitest config, e.g.
 //   test: { setupFiles: ["@chejholloway/result-guard-vitest"] }
 import { expect } from "vitest";
-import { resultMatchers } from "./core";
+import { resultMatchers } from "./core.ts";
 
 expect.extend(resultMatchers);
 

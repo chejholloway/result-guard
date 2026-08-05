@@ -15,6 +15,12 @@ module.exports = {
           esModuleInterop: true,
           strict: true,
           verbatimModuleSyntax: false,
+          // The base tsconfig builds with `rewriteRelativeImportExtensions: true`
+          // (source imports `./guard.ts` so `tsc` can emit `./guard.js`). That
+          // rewrite would also apply to Jest's transpile and leave `require("./guard.js")`
+          // behind, which doesn't exist on disk. Keep the `.ts` specifier here so
+          // Jest resolves the real source file.
+          rewriteRelativeImportExtensions: false,
         },
       },
     ],

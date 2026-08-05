@@ -21,10 +21,7 @@ import { ESLintUtils } from "@typescript-eslint/utils";
  * nothing. See README "Future work" for the intended behavior and the test
  * `no-unchecked-result-access.test.ts` for the detection it should one day do.
  */
-export const noUncheckedResultAccess = ESLintUtils.RuleCreator(
-  (name) =>
-    `https://github.com/chejholloway/result-guard/blob/main/packages/eslint-plugin/docs/rules/${name}.md`
-)({
+export const noUncheckedResultAccess = ESLintUtils.RuleCreator.withoutDocs({
   name: "no-unchecked-result-access",
   meta: {
     type: "problem",

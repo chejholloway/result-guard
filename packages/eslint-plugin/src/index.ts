@@ -1,5 +1,5 @@
-import { noUnhandledResult } from "./rules/no-unhandled-result";
-import { noUncheckedResultAccess } from "./rules/no-unchecked-result-access";
+import { noUnhandledResult } from "./rules/no-unhandled-result.ts";
+import { noUncheckedResultAccess } from "./rules/no-unchecked-result-access.ts";
 
 const plugin = {
   meta: {

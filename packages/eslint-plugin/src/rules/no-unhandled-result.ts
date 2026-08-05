@@ -1,11 +1,6 @@
 import { ESLintUtils } from "@typescript-eslint/utils";
 import type { TSESTree } from "@typescript-eslint/utils";
 
-const createRule = ESLintUtils.RuleCreator(
-  (name) =>
-    `https://github.com/chejholloway/result-guard/blob/main/packages/eslint-plugin/docs/rules/${name}.md`
-);
-
 // "Result"/"ResultAsync" cover values typed through the union alias
 // (e.g. a function declared to return `Result<T, E>`). "Ok"/"Err" cover
 // the concrete constructor return types -- `ok("done")` infers as
@@ -17,7 +12,11 @@ const createRule = ESLintUtils.RuleCreator(
 // risk is accepted for v1; see no-unhandled-result.md for the caveat.
 const RESULT_TYPE_NAMES = new Set(["Result", "ResultAsync", "Ok", "Err"]);
 
-export const noUnhandledResult = createRule({
+// Rules are built without a docs URL: the per-rule markdown under
+// packages/eslint-plugin/docs/rules/<name>.md does not exist yet, so pointing
+// `meta.docs.url` at it would 404. The README documents both rules until the
+// docs are actually written.
+export const noUnhandledResult = ESLintUtils.RuleCreator.withoutDocs({
   name: "no-unhandled-result",
   meta: {
     type: "problem",
@@ -75,19 +74,21 @@ export const noUnhandledResult = createRule({
       return undefined;
     }
 
-    // Peel TS type assertions (`x as any`), non-null assertions (`x!`),
-    // and parenthesization so a dropped call hidden behind one of those is
-    // still checked. `as any` is exactly what someone reaches for to silence
-    // the type error a dropped Result produces, so the rule must look
-    // through it rather than stopping at the assertion node.
+    // Peel TS type assertions (`x as any`) and non-null assertions (`x!`)
+    // so a dropped call hidden behind one of those is still checked. `as any`
+    // is exactly what someone reaches for to silence the type error a dropped
+    // Result produces, so the rule must look through it rather than stopping
+    // at the assertion node. Note: `@typescript-eslint` drops parentheses at
+    // parse time, so there is no `ParenthesizedExpression` node to unwrap.
     function unwrap(node: TSESTree.Node): TSESTree.Node {
       while (
         node.type === "TSAsExpression" ||
         node.type === "TSNonNullExpression" ||
-        node.type === "ParenthesizedExpression" ||
         // Optional chaining (`doWork?.()`) is wrapped in a ChainExpression
-        // around the underlying OptionalCallExpression -- peel it so the
-        // dropped call inside is still checked.
+        // around the underlying optional call -- peel it so the dropped call
+        // inside is still checked. (The inner call is a plain CallExpression
+        // with `optional: true`; there is no separate OptionalCallExpression
+        // node type in @typescript-eslint v8.)
         node.type === "ChainExpression"
       ) {
         node = (node as { expression: TSESTree.Node }).expression;
@@ -104,9 +105,7 @@ export const noUnhandledResult = createRule({
         return undefined;
       }
       const isResultCall =
-        inner.type === "CallExpression" ||
-        inner.type === "AwaitExpression" ||
-        inner.type === "OptionalCallExpression";
+        inner.type === "CallExpression" || inner.type === "AwaitExpression";
       if (!isResultCall) return undefined;
       return resultTypeName(inner) ? inner : undefined;
     }

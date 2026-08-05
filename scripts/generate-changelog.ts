@@ -56,7 +56,23 @@ function updateChangelog(section: string): void {
   if (!existing.startsWith("# ")) existing = header + "\n" + existing;
 
   // Idempotent: drop any existing "Unreleased" section before re-adding.
-  existing = existing.replace(/^## Unreleased – \d{4}-\d{2}-\d{2}[\s\S]*?(?=\n## |\n*$)/m, "");
+  // Done line-by-line so the *whole* section (heading + bullets) is removed,
+  // stopping at the next `## ` heading. A regex with a `/m`-anchored `$`
+  // cannot do this reliably: `/m` makes `$` match at every line boundary, so
+  // a `[\s\S]*?(?=\n## |\n*$)` pattern only deleted the heading line and left
+  // the bullet block behind -- producing duplicate bullet blocks on every
+  // re-run.
+  const keptLines: string[] = [];
+  let inUnreleased = false;
+  for (const line of existing.split("\n")) {
+    if (line.startsWith("## Unreleased")) {
+      inUnreleased = true;
+      continue;
+    }
+    if (inUnreleased && line.startsWith("## ")) inUnreleased = false;
+    if (!inUnreleased) keptLines.push(line);
+  }
+  existing = keptLines.join("\n");
 
   const [, ...rest] = existing.split("\n");
   const newContent = [header.trim(), "", section.trim(), "", rest.join("\n").replace(/^\n+/, "")].join("\n");

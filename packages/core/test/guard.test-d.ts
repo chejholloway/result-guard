@@ -1,6 +1,6 @@
 import { describe, expectTypeOf, it } from "vitest";
-import { guard } from "../src/guard";
-import type { DefaultGuardError } from "../src/default-error";
+import { guard } from "../src/guard.ts";
+import type { DefaultGuardError } from "../src/default-error.ts";
 import type { Result, ResultAsync } from "neverthrow";
 
 describe("guard() type inference", () => {

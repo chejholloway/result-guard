@@ -1,6 +1,6 @@
 import type { Result, ResultAsync } from "neverthrow";
-import { guard, type MapError } from "./guard";
-import type { DefaultGuardError } from "./default-error";
+import { guard, type MapError } from "./guard.ts";
+import type { DefaultGuardError } from "./default-error.ts";
 
 /**
  * Class method decorator. Thin sugar over guard() for codebases that are

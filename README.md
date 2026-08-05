@@ -144,11 +144,11 @@ The codemod output emits `ok(...)`/`err(...)` calls; add `import { ok, err } fro
 
 Releases are cut from `main`:
 
-1. Ensure the checklist is green: `pnpm run test` (runs all suites **and** typecheck across Vitest + Jest), `pnpm run build`, `pnpm run lint`.
+1. Ensure the checklist is green: `pnpm run test` (runs all Vitest suites **and** typecheck; the matcher suite also runs under Jest via `pnpm --filter @chejholloway/result-guard-vitest test:jest`), `pnpm run build`, `pnpm run lint`.
 2. Bump versions: `pnpm -r exec npm version <patch|minor|major> --git-tag-version false`, then commit.
 3. Tag & push: `git tag vX.Y.Z && git push origin main && git push origin vX.Y.Z`.
 4. Publish: `pnpm -r publish --access public`.
-5. CI verifies the **published tarballs** (not just the source): it packs each package, installs from the tarball in a clean dir, and re-runs the suites to confirm `dist/` behaves like the source tests did.
+5. Before publishing, `prepublishOnly` verifies the **published tarballs** (not just the source): `scripts/verify-published-artifacts.js` packs each package, installs from the tarball in a clean dir, and runs smoke tests to confirm `dist/` behaves like the source tests did.
 
 `CHANGELOG.md` is generated from `git log` since the last tag via `pnpm run changelog`.
 

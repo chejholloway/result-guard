@@ -2,7 +2,7 @@
 
 ## packages/core — verified, all green
 
-`pnpm --filter result-guard test` (24 tests: guard.test.ts, guard.test-d.ts,
+`pnpm --filter @chejholloway/result-guard test` (27 tests: guard.test.ts, guard.test-d.ts,
 decorator.test.ts, guard.edge.test.ts, decorator.edge.test.ts)
 
 - `guard()` correctly resolves to `Result` for sync fns and `ResultAsync` for async fns
@@ -96,7 +96,7 @@ suite failed to resolve `result-guard` in a fresh checkout.) Publishing still re
 
 ## packages/eslint-plugin — verified, all green
 
-`pnpm --filter @chejholloway/eslint-plugin-result-guard test` (13 tests: no-unhandled-result.test.ts)
+`pnpm --filter @chejholloway/eslint-plugin-result-guard test` (14 tests: no-unhandled-result.test.ts, no-unchecked-result-access.test.ts)
 
 - `no-unhandled-result.ts`: flags a bare `Result`/`ResultAsync`/`Ok`/`Err`-typed
   expression statement that isn't checked, chained, awaited-and-checked, or
@@ -109,12 +109,14 @@ suite failed to resolve `result-guard` in a fresh checkout.) Publishing still re
   Acceptable for v1, worth revisiting.
 - **New (this session, edge-case audit) — three previously-missed shapes now caught:**
   - A type-asserted drop: `doWork() as any;` — the rule now unwraps `TSAsExpression`
-    (and `TSNonNullExpression` / `ParenthesizedExpression`) to the inner call. `as any`
+    and `TSNonNullExpression` (`x!`) to the inner call. `as any`
     is exactly what someone reaches for to silence the dropped-Result error, so the
-    rule must look through it.
+    rule must look through it. (Parentheses are dropped by the `@typescript-eslint`
+    parser, so there is no `ParenthesizedExpression` node to unwrap.)
   - An optional call: `doWork?.();` — optional chaining parses as a `ChainExpression`
-    around the `OptionalCallExpression`; the rule now peels `ChainExpression` and treats
-    the inner call like any other.
+    around a `CallExpression` flagged `optional`; the rule now peels `ChainExpression`
+    and treats the inner call like any other. (`@typescript-eslint` v8 has no separate
+    `OptionalCallExpression` node type.)
   - A comma sequence: `doWork(), other();` — each element of a `SequenceExpression` is
     now checked independently, so a `Result` dropped anywhere in the sequence is flagged.
   - For union-resulting expressions (e.g. optional chaining widens to
@@ -156,9 +158,11 @@ this release (commit pending — see `CHANGELOG.md`).
 is owned by another user on npm). `result-guard` → `@chejholloway/result-guard`,
 `result-guard-vitest` → `@chejholloway/result-guard-vitest`,
 `eslint-plugin-result-guard` → `@chejholloway/eslint-plugin-result-guard`. Package
-`repository.url` fields and the `no-unhandled-result` docs URL were updated to
-`chejholloway`. Each package gained a `lint:self` script; the root gained `lint`,
-`prepublishOnly`, `codemod`, and `changelog` scripts.
+`repository.url` fields were updated to `chejholloway`. The rules' `meta.docs.url`
+was removed entirely — the per-rule markdown it linked to doesn't exist yet, so
+pointing at it would 404 (see `no-unhandled-result.ts`). Each package gained a
+`lint:self` script; the root gained `lint`, `prepublishOnly`, `codemod`, and
+`changelog` scripts.
 
 **Codemod (`scripts/codemod.ts`, `pnpm run codemod`).** Migrates throw-based functions in
 a file into `Result`-returning functions: `throw x` → `return err(x)`, early
@@ -169,9 +173,12 @@ transforms a fixture, asserts the output compiles (transpile) and behaves as
 `Result`-returning functions (Ok on success, `Err` on throw), and snapshots the output.
 Status: **built / tested**.
 
-**Jest support (does not break Vitest).** `packages/vitest` now ships a shared matcher
-core (`src/core.ts`) with two thin adapters — `src/matchers.ts` (Vitest) and
-`jest.setup.cjs` (Jest). `jest.config.cjs` maps `@chejholloway/result-guard` → core source
+**Jest support (does not break Vitest).** `packages/vitest` now ships matchers for both
+runners. The Vitest entry (`src/matchers.ts`) registers the shared matcher core
+(`src/core.ts`); `jest.setup.cjs` is a **standalone CommonJS implementation** of the same
+four matchers for Jest consumers — it duplicates the matcher bodies rather than importing
+the TS core, because a `setupFilesAfterEnv` script can't `require()` TypeScript without a
+build step. `jest.config.cjs` maps `@chejholloway/result-guard` → core source
 and `vitest` → Jest globals, so the **same 19 tests** run under both runners. `pnpm test:jest`
 runs them; CI runs Vitest and Jest in parallel. Status: **built / tested** (19 + 19 green).
 
