@@ -1,6 +1,6 @@
 {
   "name": "@chejholloway/result-guard",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Rust-like Result-based error handling for JS/TS, built on neverthrow. Wraps throwing functions so they return Result/ResultAsync instead, with a decorator for class-based code.",
   "type": "module",
   "license": "MIT",
@@ -9,7 +9,13 @@
     "url": "git+https://github.com/chejholloway/result-guard.git",
     "directory": "packages/core"
   },
-  "keywords": ["result", "error-handling", "neverthrow", "typescript", "rust"],
+  "keywords": [
+    "result",
+    "error-handling",
+    "neverthrow",
+    "typescript",
+    "rust"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -18,7 +24,9 @@
       "default": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",

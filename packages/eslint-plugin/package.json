@@ -1,6 +1,6 @@
 {
   "name": "@chejholloway/eslint-plugin-result-guard",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "ESLint rule that flags a neverthrow Result/ResultAsync value that's silently dropped instead of checked, chained, or explicitly discarded.",
   "type": "module",
   "license": "MIT",
@@ -9,7 +9,13 @@
     "url": "git+https://github.com/chejholloway/result-guard.git",
     "directory": "packages/eslint-plugin"
   },
-  "keywords": ["eslint", "eslint-plugin", "result", "neverthrow", "typescript"],
+  "keywords": [
+    "eslint",
+    "eslint-plugin",
+    "result",
+    "neverthrow",
+    "typescript"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -18,7 +24,9 @@
       "default": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",

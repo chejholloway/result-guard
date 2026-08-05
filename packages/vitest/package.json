@@ -1,6 +1,6 @@
 {
   "name": "@chejholloway/result-guard-vitest",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Vitest matchers for asserting on neverthrow Result/ResultAsync values: toBeOk, toBeErr, toMatchOk, toMatchErr.",
   "type": "module",
   "license": "MIT",
@@ -9,7 +9,13 @@
     "url": "git+https://github.com/chejholloway/result-guard.git",
     "directory": "packages/vitest"
   },
-  "keywords": ["vitest", "result", "neverthrow", "testing", "matchers"],
+  "keywords": [
+    "vitest",
+    "result",
+    "neverthrow",
+    "testing",
+    "matchers"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -19,7 +25,10 @@
     },
     "./jest.setup.cjs": "./jest.setup.cjs"
   },
-  "files": ["dist", "jest.setup.cjs"],
+  "files": [
+    "dist",
+    "jest.setup.cjs"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
