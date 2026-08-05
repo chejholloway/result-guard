@@ -85,5 +85,30 @@ ruleTester.run("no-unhandled-result", noUnhandledResult, {
       filename: path.join(fixturesRoot, "file.ts"),
       errors: [{ messageId: "unhandled", data: { typeName: "Ok" } }],
     },
+    {
+      // A type assertion wrapping the dropped call (`as any` is exactly
+      // what someone reaches for to silence a type error -- which is the
+      // case this rule should still catch). The TSAsExpression must be
+      // unwrapped to the inner CallExpression.
+      code: `${setup}\ndoWork("1") as any;`,
+      filename: path.join(fixturesRoot, "file.ts"),
+      errors: [{ messageId: "unhandled", data: { typeName: "Result" } }],
+    },
+    {
+      // Optional call expression: `doWork?.("1")`. Must be treated the
+      // same as a plain call. Optional chaining wraps the call in a
+      // ChainExpression, so the rule peels it to the inner
+      // OptionalCallExpression before checking.
+      code: `${setup}\ndoWork?.("1");`,
+      filename: path.join(fixturesRoot, "file.ts"),
+      errors: [{ messageId: "unhandled", data: { typeName: "Result" } }],
+    },
+    {
+      // Sequence expression: a Result dropped as one element of a comma
+      // sequence is still an unhandled Result.
+      code: `${setup}\ndoWork("1"), plainFn("1");`,
+      filename: path.join(fixturesRoot, "file.ts"),
+      errors: [{ messageId: "unhandled", data: { typeName: "Result" } }],
+    },
   ],
 });

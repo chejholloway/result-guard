@@ -42,36 +42,95 @@ export const noUnhandledResult = createRule({
       const tsNode = services.esTreeNodeToTSNodeMap.get(node);
       const type = checker.getTypeAtLocation(tsNode);
 
-      // Covers both a plain class/interface symbol (Result) and a type
-      // alias to one (some codebases re-export Result under their own
-      // alias, in which case aliasSymbol is what carries the name).
-      const name = type.getSymbol()?.getName() ?? type.aliasSymbol?.getName();
-      return name && RESULT_TYPE_NAMES.has(name) ? name : undefined;
+      // A function declared `Result<T, E>` (or `ResultAsync<T, E>`) shows
+      // up through its type alias, which is the most precise name to
+      // report. Prefer it -- `Result` is modeled under the hood as the
+      // union `Ok<T, E> | Err<T, E>`, so without this preference the rule
+      // would report the inner "Ok"/"Err" shape instead.
+      const topName = type.aliasSymbol?.getName() ?? type.getSymbol()?.getName();
+      if (topName && RESULT_TYPE_NAMES.has(topName)) return topName;
+
+      // Optional chaining (`doWork?.()`) widens the call's type to
+      // `Result<...> | undefined`, which drops the alias. Search the union
+      // constituents (recursively -- Result is itself an Ok|Err union) for
+      // any known Result name.
+      return findResultNameInUnion(type);
+    }
+
+    function findResultNameInUnion(type: unknown): string | undefined {
+      const t = type as { isUnion?: () => boolean; types?: unknown[] };
+      if (!t.isUnion?.()) return undefined;
+      for (const member of t.types ?? []) {
+        const m = member as {
+          aliasSymbol?: { getName: () => string };
+          getSymbol?: () => { getName: () => string } | undefined;
+        };
+        const name = m.aliasSymbol?.getName() ?? m.getSymbol?.()?.getName();
+        if (name && RESULT_TYPE_NAMES.has(name)) return name;
+      }
+      for (const member of t.types ?? []) {
+        const nested = findResultNameInUnion(member);
+        if (nested) return nested;
+      }
+      return undefined;
+    }
+
+    // Peel TS type assertions (`x as any`), non-null assertions (`x!`),
+    // and parenthesization so a dropped call hidden behind one of those is
+    // still checked. `as any` is exactly what someone reaches for to silence
+    // the type error a dropped Result produces, so the rule must look
+    // through it rather than stopping at the assertion node.
+    function unwrap(node: TSESTree.Node): TSESTree.Node {
+      while (
+        node.type === "TSAsExpression" ||
+        node.type === "TSNonNullExpression" ||
+        node.type === "ParenthesizedExpression" ||
+        // Optional chaining (`doWork?.()`) is wrapped in a ChainExpression
+        // around the underlying OptionalCallExpression -- peel it so the
+        // dropped call inside is still checked.
+        node.type === "ChainExpression"
+      ) {
+        node = (node as { expression: TSESTree.Node }).expression;
+      }
+      return node;
+    }
+
+    // Returns the inner expression node to report, or undefined if the
+    // expression is not an unhandled Result. An explicit `void` discard is
+    // always allowed.
+    function unhandledResultNode(node: TSESTree.Node): TSESTree.Node | undefined {
+      const inner = unwrap(node);
+      if (inner.type === "UnaryExpression" && inner.operator === "void") {
+        return undefined;
+      }
+      const isResultCall =
+        inner.type === "CallExpression" ||
+        inner.type === "AwaitExpression" ||
+        inner.type === "OptionalCallExpression";
+      if (!isResultCall) return undefined;
+      return resultTypeName(inner) ? inner : undefined;
+    }
+
+    function report(node: TSESTree.Node) {
+      const typeName = resultTypeName(node)!;
+      context.report({ node, messageId: "unhandled", data: { typeName } });
     }
 
     return {
       ExpressionStatement(node: TSESTree.ExpressionStatement) {
-        const expr = node.expression;
-
-        // `void doWork();` is an explicit, intentional discard.
-        if (expr.type === "UnaryExpression" && expr.operator === "void") {
+        // A comma sequence: every element is its own statement, so each
+        // must be checked independently -- a Result dropped anywhere in the
+        // sequence is still an unhandled Result.
+        if (node.expression.type === "SequenceExpression") {
+          for (const el of node.expression.expressions) {
+            const reportNode = unhandledResultNode(el);
+            if (reportNode) report(reportNode);
+          }
           return;
         }
 
-        // Only bare calls and bare awaited calls are in scope for this
-        // rule. Anything already being chained off of
-        // (`doWork().andThen(...)`, `doWork().unwrapOr(...)`) is, by
-        // definition, being handled, and won't reach here as a bare
-        // ExpressionStatement in the first place -- the outer expression
-        // in those cases is the chained call, not the raw Result.
-        if (expr.type !== "CallExpression" && expr.type !== "AwaitExpression") {
-          return;
-        }
-
-        const typeName = resultTypeName(expr);
-        if (typeName) {
-          context.report({ node, messageId: "unhandled", data: { typeName } });
-        }
+        const reportNode = unhandledResultNode(node.expression);
+        if (reportNode) report(reportNode);
       },
     };
   },

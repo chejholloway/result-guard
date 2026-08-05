@@ -59,6 +59,17 @@ No `try/catch`. One `await`, one `.match()`. `error` is typed — `guard()` defa
 
 **The lint rule is where "Rust-like" is actually earned.** TypeScript's type system won't force anyone to look at the `Err` branch — there's no equivalent of `#[must_use]`. `no-unhandled-result` is the enforcement mechanism for that. It currently catches the clean case (a `Result` dropped as a bare statement) and not the sneakier one (captured in a variable, never checked before an unsafe `.value` access) — that needs real control-flow analysis and is scoped as a later, separate rule.
 
+## Scope
+
+`guard()` is for plain functions (sync or async) and class methods. It is **not**
+special-cased for generators or async generators — passing a generator function wraps the
+generator object as `Ok(theGenerator)`, it does not iterate or await it. That's a
+deliberate v1 non-goal, not an oversight: generator control flow (lazy `yield`, iteration,
+`next()`-driven stepping) doesn't map onto a single `Result`/`ResultAsync` the way a
+function's return value does, and `guard(fn)`'s whole job is "wrap the return value."
+If you need to guard generator-based code, call `.next()` (or iterate) explicitly and
+`guard()` the step function. See `STATUS.md` for the test that locks this behavior.
+
 ## Status
 
 All three packages are fully tested and green — see [`STATUS.md`](./STATUS.md) for exactly what's verified, what tradeoffs were made deliberately, and what isn't built yet.
