@@ -1,0 +1,212 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    name: setup
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+  typecheck:
+    name: typecheck (node ${{ matrix.node }})
+    needs: setup
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r run typecheck
+
+  lint:
+    name: lint
+    needs: setup
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # ESLint emits GitHub annotations automatically when GITHUB_ACTIONS is set.
+      - run: pnpm run lint
+      - run: pnpm -r run lint:self
+
+  test-vitest:
+    name: test-vitest (node ${{ matrix.node }})
+    needs: [typecheck, lint]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r run test
+      - name: Upload coverage
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-vitest-node-${{ matrix.node }}
+          path: |
+            packages/*/coverage
+            coverage
+
+  test-jest:
+    name: test-jest
+    needs: [typecheck, lint]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # `test:jest` is defined on the @chejholloway/result-guard-vitest package.
+      - run: pnpm --filter @chejholloway/result-guard-vitest run test:jest
+
+  build:
+    name: build (node ${{ matrix.node }})
+    needs: [typecheck, lint]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r run build
+      - name: Verify dist produced
+        shell: bash
+        run: |
+          for d in packages/core packages/vitest packages/eslint-plugin; do
+            test -d "$d/dist" || { echo "missing dist in $d"; exit 1; }
+          done
+
+  changelog:
+    name: changelog
+    needs: setup
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run changelog
+      - name: Idempotency check
+        shell: bash
+        run: |
+          cp CHANGELOG.md "$RUNNER_TEMP/changelog.first.md"
+          pnpm run changelog
+          if ! diff -q "$RUNNER_TEMP/changelog.first.md" CHANGELOG.md > /dev/null; then
+            echo "changelog generation is not idempotent"
+            exit 1
+          fi
+
+  verify-published:
+    name: verify-published
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r run build
+      - run: node scripts/verify-published-artifacts.js
+
+  codemod-windows:
+    name: codemod (windows)
+    needs: setup
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Codemod smoke test
+        shell: pwsh
+        run: |
+          $fixture = "$env:RUNNER_TEMP/codemod-smoke.ts"
+          $content = @"
+          export function add(a: number, b: number): number {
+            if (b === 0) throw new Error("zero");
+            return a + b;
+          }
+          "@
+          $content | Set-Content -Path $fixture
+          pnpm exec tsx scripts/codemod.ts $fixture "$env:RUNNER_TEMP/codemod-smoke.out.ts"
+          $out = Get-Content -Raw "$env:RUNNER_TEMP/codemod-smoke.out.ts"
+          if (-not ($out -match "err\(" -and $out -match "ok\(")) {
+            Write-Error "codemod did not transform throw/return into err()/ok()"
+            exit 1
+          }
