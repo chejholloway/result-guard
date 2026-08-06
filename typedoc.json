@@ -1,0 +1,18 @@
+{
+  "entryPoints": ["packages/core/src/index.ts"],
+  "out": "docs/api",
+  "excludeInternal": true,
+  "excludePrivate": true,
+  "excludeProtected": true,
+  "readme": "none",
+  "categorizeByGroup": true,
+  "sort": ["source-order"],
+  "visibilityFilters": {
+    "protected": false,
+    "private": false,
+    "inherited": true,
+    "external": false
+  },
+  "tsconfig": "packages/core/tsconfig.json",
+  "skipErrorChecking": true
+}

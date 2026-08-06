@@ -150,6 +150,42 @@ The transform turns `throw x` into `return err(x)`, early `return v` into
 - Expect generator/async-generator support — pass `Ok(theGenerator)`; iterate explicitly.
 - Enable `no-unchecked-result-access` expecting detection — it's a phase-2 scaffold.
 
+## Sharing Error Mapping Across Your Codebase
+
+If you want consistent error messages throughout your project, create a wrapper function that applies your `mapError` automatically:
+
+```ts
+// src/error-mapper.ts
+import { guard, type MapError } from "@chejholloway/result-guard";
+
+export const appGuard: <Args extends unknown[], T>(
+  fn: (...args: Args) => T
+) => ReturnType<typeof guard> = (fn) => guard(fn, appErrorMapper);
+
+function appErrorMapper(error: unknown) {
+  if (error instanceof TimeoutError) {
+    return { kind: "error", message: "Request timed out", name: "TimeoutError", cause: error };
+  }
+  if (error instanceof ValidationError) {
+    return { kind: "error", message: "Invalid input provided", name: "ValidationError", cause: error };
+  }
+  // Default: pass through with minimal transformation
+  return { kind: "unknown", cause: error };
+}
+```
+
+Now use it anywhere:
+
+```ts
+const result = appGuard(fetchUser)(userId); // No need to repeat mapError at every call site
+```
+
+This pattern gives you:
+- **Centralized error handling** — one place to update messages
+- **Type safety maintained** — generics flow through correctly
+- **Testability** — mock `appErrorMapper` independently
+- **Zero runtime overhead** — compiler optimizes the wrapper away
+
 ## Intended audience
 
 `@chejholloway/result-guard` is for **TypeScript/JavaScript teams** who want typed,

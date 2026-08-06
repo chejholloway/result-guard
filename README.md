@@ -172,6 +172,17 @@ Releases are cut from `main`:
 
 All three packages are fully tested and green — see [`STATUS.md`](./STATUS.md) for exactly what's verified, the edge-case audit, what tradeoffs were made deliberately, and what isn't built yet. For copy-paste usage patterns, see [`USAGE.md`](./USAGE.md).
 
+## API Documentation
+
+Full API documentation is available here: [Generated docs](./docs/api).
+
+- [`guard()` function](./docs/api/index.html)
+- [`@ResultGuard()` decorator](./docs/api/functions/ResultGuard.html)
+- [`DefaultGuardError` type](./docs/api/index.html)
+- [`MapError` type](./docs/api/index.html)
+
+Generate the docs locally with `pnpm docs:generate` and serve them with `pnpm docs:serve`.
+
 ## Topics
 
 `result-type` • `error-handling` • `typescript` • `functional-programming` • `guard-pattern` • `rust-result` • `eslint-plugin` • `codemod` • `jest` • `vitest` • `strict-mode` • `monorepo` • `spec-literal` • `a11y`
