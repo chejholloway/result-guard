@@ -200,9 +200,9 @@ non-goal. Status: **confirmed / documented**.
 changelog isn't updated for the release. Status: **built**.
 
 **CI workflows (`.github/workflows/ci.yml`, `.github/workflows/release.yml`).** GitHub Actions
-workflows ready for merge: typecheck, lint, vitest (60 tests), jest (19 tests), build,
+workflows: typecheck, lint, vitest (60 tests), jest (19 tests), build,
 changelog idempotency check, published artifacts verification, and Windows codemod smoke test.
-Release workflow includes verify gate before npm publish. Status: **ready (awaiting merge)**.
+Release workflow includes verify gate before npm publish. Status: **merged (affb24e)**.
 
 ## Not built yet
 
@@ -239,4 +239,14 @@ Release workflow includes verify gate before npm publish. Status: **ready (await
 
 - **Version:** v0.1.1 (93d1a1f)
 - **Packages published:** @chejholloway/{result-guard,result-guard-vitest,eslint-plugin-result-guard}
-- **CI workflows:** Ready in .github/workflows/ (awaiting merge)
+- **CI workflows:** Merged in `.github/workflows/` (affb24e); docs finalized (be7d624)
+
+### Test Coverage Matrix — 79 tests
+
+| Suite | Files | Count | Runner |
+| --- | --- | --- | --- |
+| Core (incl. 6 type-only) | guard.test.ts, guard.test-d.ts, decorator.test.ts, guard.edge.test.ts, decorator.edge.test.ts | 27 | Vitest |
+| ESLint plugin | no-unhandled-result.test.ts, no-unchecked-result-access.test.ts | 14 | Vitest |
+| Matchers | matchers.test.ts, matchers.edge.test.ts | 19 | Vitest |
+| Matchers (same files) | matchers.test.ts, matchers.edge.test.ts | 19 | Jest |
+| **Total** | | **79** | Vitest 60 + Jest 19 |

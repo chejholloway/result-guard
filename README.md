@@ -1,6 +1,6 @@
 # @chejholloway/result-guard
 
-![NPM Version](https://img.shields.io/npm/v/@chejholloway/result-guard/latest.svg) ![License](https://img.shields.io/npm/l/@chejholloway/result-guard.svg) ![Node Support](https://img.shields.io/badge/node-%3E%3D20-success.svg) ![pnpm Support](https://img.shields.io/badge/pnpm-%3E%3D9-success.svg)
+![NPM Version](https://img.shields.io/npm/v/@chejholloway/result-guard/latest.svg) ![License](https://img.shields.io/npm/l/@chejholloway/result-guard.svg) ![Node Support](https://img.shields.io/badge/node-%3E%3D20-success.svg) ![pnpm Support](https://img.shields.io/badge/pnpm-%3E%3D9-success.svg) ![Vitest](https://img.shields.io/badge/test-vitest-blue.svg) ![Jest](https://img.shields.io/badge/test-jest-blue.svg) ![TypeScript](https://img.shields.io/badge/%F0%9F%94%A7-strict-purple.svg)
 
 Rust-like `Result`-based error handling for JS/TS, built on [neverthrow](https://github.com/supermacro/neverthrow) instead of reimplementing it.
 
@@ -142,6 +142,20 @@ pnpm run codemod path/to/module.ts path/to/module.guarded.ts
 
 The codemod output emits `ok(...)`/`err(...)` calls; add `import { ok, err } from "@chejholloway/result-guard"` (or `neverthrow`) to the result, then adjust signatures to `Result<T, ...>` by hand.
 
+## Testing
+
+Two runners, one suite. The **same** matcher tests run under Vitest and Jest (the vitest package ships a `jest.setup.cjs` so Jest consumers get identical assertions).
+
+| Suite | Count | Command |
+| --- | --- | --- |
+| Core (`guard()`, `@ResultGuard()`, type-only tests) | 27 | `pnpm --filter @chejholloway/result-guard test` |
+| ESLint plugin rules | 14 | `pnpm --filter @chejholloway/eslint-plugin-result-guard test` |
+| Matchers (Vitest) | 19 | `pnpm --filter @chejholloway/result-guard-vitest test` |
+| Matchers (Jest) | 19 | `pnpm --filter @chejholloway/result-guard-vitest test:jest` |
+| **Total** | **79** | `pnpm run test` (all suites + typecheck) |
+
+`pnpm run test` runs every Vitest suite and typecheck; the 19 matcher tests are additionally exercised under Jest. CI gates on all of them (see [`.github/workflows/ci.yml`](./.github/workflows/ci.yml)).
+
 ## Publishing
 
 Releases are cut from `main`:
@@ -160,7 +174,7 @@ All three packages are fully tested and green — see [`STATUS.md`](./STATUS.md)
 
 ## Topics
 
-`result-type` • `error-handling` • `typescript` • `functional-programming` • `guard-pattern` • `rust-result` • `elysia` • `a11y` • `eslint-plugin` • `codemod` • `jest` • `vitest` • `strict-mode` • `monorepo`
+`result-type` • `error-handling` • `typescript` • `functional-programming` • `guard-pattern` • `rust-result` • `eslint-plugin` • `codemod` • `jest` • `vitest` • `strict-mode` • `monorepo` • `spec-literal` • `a11y`
 
 ## License
 
