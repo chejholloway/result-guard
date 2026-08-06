@@ -199,6 +199,11 @@ non-goal. Status: **confirmed / documented**.
 `## Unreleased` section into `CHANGELOG.md` (idempotent). CI runs it and fails if the
 changelog isn't updated for the release. Status: **built**.
 
+**CI workflows (`.github/workflows/ci.yml`, `.github/workflows/release.yml`).** GitHub Actions
+workflows ready for merge: typecheck, lint, vitest (60 tests), jest (19 tests), build,
+changelog idempotency check, published artifacts verification, and Windows codemod smoke test.
+Release workflow includes verify gate before npm publish. Status: **ready (awaiting merge)**.
+
 ## Not built yet
 
 - **The `no-unchecked-result-access` flow-analysis rule** — only the scaffold exists; the
@@ -209,3 +214,29 @@ changelog isn't updated for the release. Status: **built**.
 - **Generators / async generators in `guard()`** remain out of scope for v1 (see README
   "Scope"). A generator fn is wrapped as `Ok(theGenerator)`; if you need to guard
   generator-based code, call `.next()` / iterate explicitly and guard the step function.
+
+## Completion Log — 2026-08-05
+
+### Audit Findings Resolved
+
+| Finding | Severity | Resolution | Commit |
+|---------|----------|------------|--------|
+| F1 — Type-invalid node comparisons | HIGH | Replaced ParenthesizedExpression/OptionalCallExpression with correct AST types | 681d750 |
+| F2 — ESLint config missing | HIGH | Created root eslint.config.mjs + lint:self scripts | 681d750 |
+| F3 — Windows codemod CLI no-op | HIGH | Platform-agnostic path comparison in codemod.ts | 681d750 |
+| F4 — Changelog not idempotent | MEDIUM | Fixed regex anchoring in generate-changelog.ts | 681d750 |
+| F5 — Missing verify script | MEDIUM | Created scripts/verify-published-artifacts.js | 681d750 |
+| F6 — Docs URL 404s | MEDIUM | Switched to RuleCreator.withoutDocs | 681d750 |
+| F7 — Doc drift | LOW | Updated test counts + removed stale claims | 681d750 |
+
+### Bonus Finding — Jest Config Leak
+
+- **Issue:** `rewriteRelativeImportExtensions` from base tsconfig broke Jest output paths
+- **Fix:** Added `rewriteRelativeImportExtensions: false` in jest.config.cjs
+- **Commit:** 681d750
+
+### Release Milestone
+
+- **Version:** v0.1.1 (93d1a1f)
+- **Packages published:** @chejholloway/{result-guard,result-guard-vitest,eslint-plugin-result-guard}
+- **CI workflows:** Ready in .github/workflows/ (awaiting merge)

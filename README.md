@@ -1,5 +1,7 @@
 # @chejholloway/result-guard
 
+![NPM Version](https://img.shields.io/npm/v/@chejholloway/result-guard/latest.svg) ![License](https://img.shields.io/npm/l/@chejholloway/result-guard.svg) ![Node Support](https://img.shields.io/badge/node-%3E%3D20-success.svg) ![pnpm Support](https://img.shields.io/badge/pnpm-%3E%3D9-success.svg)
+
 Rust-like `Result`-based error handling for JS/TS, built on [neverthrow](https://github.com/supermacro/neverthrow) instead of reimplementing it.
 
 ## The problem
@@ -155,6 +157,10 @@ Releases are cut from `main`:
 ## Status
 
 All three packages are fully tested and green — see [`STATUS.md`](./STATUS.md) for exactly what's verified, the edge-case audit, what tradeoffs were made deliberately, and what isn't built yet. For copy-paste usage patterns, see [`USAGE.md`](./USAGE.md).
+
+## Topics
+
+`result-type` • `error-handling` • `typescript` • `functional-programming` • `guard-pattern` • `rust-result` • `elysia` • `a11y` • `eslint-plugin` • `codemod` • `jest` • `vitest` • `strict-mode` • `monorepo`
 
 ## License
 
