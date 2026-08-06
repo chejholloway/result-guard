@@ -1,6 +1,6 @@
 {
   "name": "@chejholloway/result-guard-vitest",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Vitest matchers for asserting on neverthrow Result/ResultAsync values: toBeOk, toBeErr, toMatchOk, toMatchErr.",
   "type": "module",
   "license": "MIT",
