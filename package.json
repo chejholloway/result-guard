@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "build": "pnpm -r run build",
-    "test": "pnpm -r run test && pnpm -r run typecheck",
+    "test": "pnpm -r run test && pnpm run test:codemod && pnpm -r run typecheck",
+    "test:codemod": "vitest run scripts",
     "typecheck": "pnpm -r run typecheck",
     "lint": "pnpm -r exec eslint . --ext .ts,.tsx",
     "lint:self": "pnpm -r run lint:self",

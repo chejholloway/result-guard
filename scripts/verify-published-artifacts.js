@@ -98,13 +98,16 @@ function main() {
       console.log(`\nPacking ${workspaceJson.name}...`);
 
       const stdout = sh(`npm pack --json --pack-destination ${JSON.stringify(work)}`, { cwd: pkgDir });
-      const [result] = JSON.parse(stdout.slice(stdout.indexOf("["), stdout.lastIndexOf("]") + 1));
+      // npm 11 and older print an array of packages, npm 12 an object keyed by name.
+      const json = JSON.parse(stdout.slice(stdout.search(/^[[{]/m)));
+      const [result] = Object.values(json);
       const tarball = join(work, result.filename);
       tarballs.push(tarball);
 
       const extractedRoot = join(work, `extracted-${result.name}`);
       mkdirSync(extractedRoot, { recursive: true });
-      sh(`tar -xzf ${JSON.stringify(tarball)} -C ${JSON.stringify(extractedRoot)}`);
+      // Relative paths: GNU tar on Windows reads "C:" as a remote host.
+      sh(`tar -xzf ${JSON.stringify(result.filename)} -C ${JSON.stringify(`extracted-${result.name}`)}`, { cwd: work });
 
       // npm tarballs extract under a leading `package/` directory.
       const extractedDir = join(extractedRoot, "package");
@@ -119,7 +122,7 @@ function main() {
       JSON.stringify({ name: "result-guard-artifact-smoke", private: true, type: "module" }, null, 2)
     );
     console.log("\nInstalling tarballs into a clean project...");
-    sh(`npm install --no-audit --no-fund --ignore-scripts ${tarballs.map((t) => JSON.stringify(t)).join(" ")}`, {
+    sh(`npm install --no-audit --no-fund --ignore-scripts @typescript-eslint/parser ${tarballs.map((t) => JSON.stringify(t)).join(" ")}`, {
       cwd: consumer,
     });
 
@@ -153,6 +156,43 @@ function main() {
       ].join("\n")
     );
     sh(`node plugin.smoke.mjs`, { cwd: consumer });
+
+    // Lint a real file with the config shown in the plugin's README.
+    const readme = readFileSync(join(root, "packages/eslint-plugin/README.md"), "utf8");
+    const config = readme.split("```js\n// eslint.config.js\n")[1]?.split("```")[0];
+    assert(config, "the eslint-plugin README no longer shows an eslint.config.js example");
+    writeFileSync(join(consumer, "eslint.config.js"), config);
+    writeFileSync(
+      join(consumer, "tsconfig.json"),
+      JSON.stringify({
+        compilerOptions: { strict: true, module: "nodenext", target: "es2022", skipLibCheck: true },
+        include: ["lint.ts"],
+      })
+    );
+    writeFileSync(
+      join(consumer, "lint.ts"),
+      [
+        `import { guard } from "@chejholloway/result-guard";`,
+        `const parse = guard((json: string): number => JSON.parse(json));`,
+        `parse("1");`,
+        `const unchecked = parse("2");`,
+        `console.log(unchecked._unsafeUnwrap());`,
+        `const checked = parse("3");`,
+        `if (checked.isOk()) console.log(checked.value);`,
+      ].join("\n")
+    );
+    writeFileSync(
+      join(consumer, "lint.smoke.mjs"),
+      [
+        `import { ESLint } from "eslint";`,
+        `const [{ messages }] = await new ESLint().lintFiles(["lint.ts"]);`,
+        `const found = messages.map((m) => m.line + ":" + (m.ruleId ?? m.message)).join(" ");`,
+        `const expected = "3:result-guard/no-unhandled-result 5:result-guard/no-unchecked-result-access";`,
+        `if (found !== expected) throw new Error("unexpected lint result: " + found);`,
+        `console.log("eslint-plugin: both rules work with the README config, ESLint " + ESLint.version);`,
+      ].join("\n")
+    );
+    console.log(sh(`node lint.smoke.mjs`, { cwd: consumer }).trim());
 
     writeFileSync(
       join(consumer, "matchers.test.ts"),
