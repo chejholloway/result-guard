@@ -96,7 +96,7 @@ suite failed to resolve `result-guard` in a fresh checkout.) Publishing still re
 
 ## packages/eslint-plugin — verified, all green
 
-`pnpm --filter @chejholloway/eslint-plugin-result-guard test` (14 tests: no-unhandled-result.test.ts, no-unchecked-result-access.test.ts)
+`pnpm --filter @chejholloway/eslint-plugin-result-guard test` (47 tests: no-unhandled-result.test.ts, no-unchecked-result-access.test.ts)
 
 - `no-unhandled-result.ts`: flags a bare `Result`/`ResultAsync`/`Ok`/`Err`-typed
   expression statement that isn't checked, chained, awaited-and-checked, or
@@ -129,10 +129,8 @@ suite failed to resolve `result-guard` in a fresh checkout.) Publishing still re
   (the newer, recommended API in `@typescript-eslint` 8.x) — no `allowDefaultProject`
   needed once the fixture's own tsconfig legitimately includes the fixture file. See
   `test/no-unhandled-result.test.ts` for the working config.
-- Only handles the "value dropped as a bare statement" case. Does NOT catch
-  `const r = doWork(); r.value` (captured but never checked before unsafe access) —
-  that needs real flow analysis and was scoped out as a phase-2 rule
-  (`no-unchecked-result-access` or similar).
+- Only handles the "value dropped as a bare statement" case. Reading a captured Result before
+  checking it is covered by `no-unchecked-result-access`.
 
 ## Breaking change — spec-literal guard (this release)
 
@@ -167,8 +165,8 @@ pointing at it would 404 (see `no-unhandled-result.ts`). Each package gained a
 **Codemod (`scripts/codemod.ts`, `pnpm run codemod`).** Migrates throw-based functions in
 a file into `Result`-returning functions: `throw x` → `return err(x)`, early
 `return v` → `return ok(v)`, and the body is wrapped in `try/catch` returning `err(e)`.
-Implemented with the TypeScript compiler API; it only touches function/arrow bodies and
-never renames or removes code. Verified by `scripts/__tests__/codemod.test.ts`, which
+Implemented with the TypeScript compiler API; it only converts named functions with a `throw`
+that escapes them. Before 0.2.0 it also rewrote callbacks and functions that never throw. Verified by `scripts/__tests__/codemod.test.ts`, which
 transforms a fixture, asserts the output compiles (transpile) and behaves as
 `Result`-returning functions (Ok on success, `Err` on throw), and snapshots the output.
 Status: **built / tested**.
@@ -182,13 +180,9 @@ build step. `jest.config.cjs` maps `@chejholloway/result-guard` → core source
 and `vitest` → Jest globals, so the **same 19 tests** run under both runners. `pnpm test:jest`
 runs them; CI runs Vitest and Jest in parallel. Status: **built / tested** (19 + 19 green).
 
-**Flow-analysis rule scaffold (`no-unchecked-result-access`).** Registered in the plugin
-(`packages/eslint-plugin/src/rules/no-unchecked-result-access.ts`) with `meta.messages.notImplemented`.
-It does **not** perform real detection yet; it reports a clear "not implemented" message on
-every file so enabling it fails loudly instead of passing vacuously. The intended detection
-(`const r = doWork(); r.value;` where `r` may be `Err`) is documented in the test file and
-README "Future work". Verified by `no-unchecked-result-access.test.ts`. Status: **scaffold
-(phase 2)**.
+**`no-unchecked-result-access` (added in 0.2.0).** Flags `.value`, `.error`, `_unsafeUnwrap()` and
+`_unsafeUnwrapErr()` where the Result has not been narrowed to the matching variant. It asks
+TypeScript for the narrowed type instead of doing its own flow analysis. Status: **built / tested**.
 
 **Generator non-goal locked.** `guard.edge.test.ts` asserts `guard(genFn)` →
 `Ok(theGenerator)`; README "Scope & Limitations" documents it as an intentional v1
@@ -206,9 +200,6 @@ Release workflow includes verify gate before npm publish. Status: **merged (affb
 
 ## Not built yet
 
-- **The `no-unchecked-result-access` flow-analysis rule** — only the scaffold exists; the
-  real control-flow pass (track whether a `Result` binding is checked before `.value`/`.error`
-  access) is deferred to phase 2.
 - **Karma (or other runners)** — Vitest + Jest are the supported matchers. Other runners
   deferred until there's demand.
 - **Generators / async generators in `guard()`** remain out of scope for v1 (see README

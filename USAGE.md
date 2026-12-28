@@ -103,15 +103,17 @@ The same `*.test.ts` files run under both runners — `pnpm test` (Vitest) and
 
 ```js
 // eslint.config.js (flat config)
+import tsParser from "@typescript-eslint/parser";
 import resultGuard from "@chejholloway/eslint-plugin-result-guard";
 
 export default [
-  { plugins: { "result-guard": resultGuard } },
   {
+    files: ["**/*.ts"],
+    languageOptions: { parser: tsParser, parserOptions: { projectService: true } },
+    plugins: { "result-guard": resultGuard },
     rules: {
       "result-guard/no-unhandled-result": "error",
-      // phase-2 scaffold: reports "not implemented" until built
-      // "result-guard/no-unchecked-result-access": "error",
+      "result-guard/no-unchecked-result-access": "error",
     },
   },
 ];
@@ -123,7 +125,15 @@ statement:
 ```ts
 doWork();              // ❌ error: unhandled Result
 void doWork();         // ✅ explicitly discarded
-const r = doWork();    // ✅ captured (still your job to check before .value)
+const r = doWork();    // ✅ captured
+```
+
+`no-unchecked-result-access` flags reading the value or error before checking it:
+
+```ts
+r._unsafeUnwrap();                // ❌ error: may throw
+if (r.isErr()) return r.error;    // ✅ checked
+r.value;                          // ✅ can only be Ok here
 ```
 
 ## 6. Codemod (throw-based → Result)
@@ -132,8 +142,9 @@ const r = doWork();    // ✅ captured (still your job to check before .value)
 pnpm run codemod src/legacy/charge.ts src/legacy/charge.guarded.ts
 ```
 
-The transform turns `throw x` into `return err(x)`, early `return v` into
-`return ok(v)`, and wraps the body in `try/catch` returning `err(e)`. The output emits
+The transform turns `throw x` into `return err(x)`, `return v` into
+`return ok(v)`, and wraps the body in `try/catch` returning `err(e)`. It only converts named
+functions with a `throw` they don't catch; inline callbacks and class methods are left alone. The output emits
 `ok(...)`/`err(...)` — add `import { ok, err } from "@chejholloway/result-guard"` (or
 `neverthrow`) and adjust return types to `Result<T, ...>` by hand. Review before shipping.
 
@@ -148,7 +159,7 @@ The transform turns `throw x` into `return err(x)`, early `return v` into
 - Expect `guard(guard(fn))` to flatten — it's `Result<Result<...>, ...>` by design.
 - Expect `throw ok(1)` to become `Err(ok(1))` — it yields `Ok(1)` by design.
 - Expect generator/async-generator support — pass `Ok(theGenerator)`; iterate explicitly.
-- Enable `no-unchecked-result-access` expecting detection — it's a phase-2 scaffold.
+- Reach for `_unsafeUnwrap()` or a cast to get past a check — `no-unchecked-result-access` flags both.
 
 ## Sharing Error Mapping Across Your Codebase
 
@@ -195,9 +206,9 @@ composable error handling without rewriting every `throw` site by hand:
   boundary with `guard()`.
 - Teams standardizing on `neverthrow` who need the missing ergonomics: correct
   sync/async inference, a class decorator, test matchers (Vitest **and** Jest), and a
-  lint rule that enforces "don't drop a `Result`".
+  lint rules that enforce "don't drop a `Result`, and check it before you read it".
 - Maintainers migrating a codebase — the codemod removes most of the manual toil.
 
 It is **not** a full effect/validation framework, and it intentionally omits
-generator/async-generator guarding and the phase-2 flow-analysis rule (see
+generator/async-generator guarding (see
 [README.md](./README.md#scope--limitations)).

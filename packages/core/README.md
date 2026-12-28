@@ -1,17 +1,19 @@
-# result-guard
+# @chejholloway/result-guard
 
-Wraps a throwing function so it returns a [neverthrow](https://github.com/supermacro/neverthrow) `Result`/`ResultAsync` instead. See the [project README](https://github.com/yourname/result-guard) for the full problem statement and design reasoning.
+Wraps a throwing function so it returns a [neverthrow](https://github.com/supermacro/neverthrow) `Result`/`ResultAsync` instead. See the [project README](https://github.com/chejholloway/result-guard) for the full problem statement and design reasoning.
 
 ## Install
 
 ```bash
-npm install result-guard neverthrow
+npm install @chejholloway/result-guard
 ```
+
+The package name includes `@chejholloway/`. The unscoped `result-guard` on npm is a different project by someone else.
 
 ## Usage
 
 ```ts
-import { guard } from "result-guard";
+import { guard } from "@chejholloway/result-guard";
 
 async function fetchUser(id: string) {
   if (!id) throw new Error("missing id");
@@ -42,6 +44,8 @@ const guardedFetch = guard(fetchUser, (e): ApiError =>
 For class-based code:
 
 ```ts
+import { ResultGuard } from "@chejholloway/result-guard";
+
 class UserService {
   @ResultGuard()
   async fetchUser(id: string) {
