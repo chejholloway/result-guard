@@ -1,7 +1,7 @@
 {
   "name": "@chejholloway/eslint-plugin-result-guard",
-  "version": "0.1.2",
-  "description": "ESLint rule that flags a neverthrow Result/ResultAsync value that's silently dropped instead of checked, chained, or explicitly discarded.",
+  "version": "0.2.0",
+  "description": "ESLint rules for neverthrow: flag Results that are silently dropped, and values read before the Result is checked.",
   "type": "module",
   "license": "MIT",
   "repository": {

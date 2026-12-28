@@ -18,12 +18,12 @@ Three packages, independently usable (all published under the `@chejholloway` np
 | --- | --- |
 | [`@chejholloway/result-guard`](./packages/core) | `guard()` wraps a throwing function so it returns `Result`/`ResultAsync` instead. `@ResultGuard()` is the same thing as a class method decorator. |
 | [`@chejholloway/result-guard-vitest`](./packages/vitest) | Vitest **and** Jest matchers for `Result` values: `toBeOk`, `toBeErr`, `toMatchOk`, `toMatchErr`. |
-| `@chejholloway/eslint-plugin-result-guard` | ESLint rules: `no-unhandled-result` flags a `Result`/`ResultAsync` value that's silently dropped instead of checked or explicitly discarded, and `no-unchecked-result-access` (phase-2 scaffold — see below). |
+| `@chejholloway/eslint-plugin-result-guard` | ESLint rules: `no-unhandled-result` flags a `Result`/`ResultAsync` value that's silently dropped instead of checked or explicitly discarded, and `no-unchecked-result-access` flags reading its value or error before checking which one it holds. |
 
 ## Intended audience
 
 - **Application and library authors** who want typed, composable error handling in TS/JS without rewriting every throwing call site by hand. You keep your existing `throw`-based code (or third-party code you don't control) and wrap it at the boundary with `guard()`.
-- **Teams standardizing on [`neverthrow`](https://github.com/supermacro/neverthrow)** who want the missing ergonomics layer: correct sync/async type inference, a class-method decorator, test matchers, and a lint rule that enforces "don't drop a `Result`".
+- **Teams standardizing on [`neverthrow`](https://github.com/supermacro/neverthrow)** who want the missing ergonomics layer: correct sync/async type inference, a class-method decorator, test matchers, and lint rules that enforce "don't drop a `Result`, and check it before you read it".
 - **Maintainers migrating a legacy codebase** — the bundled **codemod** rewrites throw-based functions into `Result`-returning ones so adoption isn't all manual.
 - **Not** for you if you want a full effect/validation system, or if you need generator/async-generator guarding (explicitly out of scope — see [Scope & Limitations](#scope--limitations)).
 
@@ -32,7 +32,7 @@ Three packages, independently usable (all published under the `@chejholloway` np
 ```sh
 pnpm add @chejholloway/result-guard
 pnpm add -D @chejholloway/result-guard-vitest   # if you use Vitest or Jest
-pnpm add -D @chejholloway/eslint-plugin-result-guard eslint
+pnpm add -D @chejholloway/eslint-plugin-result-guard @typescript-eslint/parser eslint
 ```
 
 ### Guard a throwing function
@@ -88,13 +88,36 @@ expect(guardedErr()).toBeErr();
 
 ```js
 // eslint.config.js (flat config)
+import tsParser from "@typescript-eslint/parser";
 import resultGuard from "@chejholloway/eslint-plugin-result-guard";
 
 export default [
-  { plugins: { "result-guard": resultGuard } },
-  { rules: { "result-guard/no-unhandled-result": "error" } },
+  {
+    files: ["**/*.ts"],
+    languageOptions: { parser: tsParser, parserOptions: { projectService: true } },
+    plugins: { "result-guard": resultGuard },
+    rules: {
+      "result-guard/no-unhandled-result": "error",
+      "result-guard/no-unchecked-result-access": "error",
+    },
+  },
 ];
 ```
+
+## How it compares
+
+These tools solve different problems, and several work together.
+
+| | What it is | Reach for it when |
+| --- | --- | --- |
+| [neverthrow](https://github.com/supermacro/neverthrow) | The `Result` and `ResultAsync` types, with `map`, `andThen` and `match` | You want typed errors and are happy to write the wrappers yourself |
+| **result-guard** | Tools around neverthrow: `guard()`, a decorator, test matchers, ESLint rules and a codemod | You're moving code that throws over to neverthrow |
+| [zod](https://zod.dev) | Runtime validation of data against a schema | You need to check that input has the right shape. Use it inside a guarded function |
+| [Effect](https://effect.website) | A full framework: typed errors plus dependencies, concurrency, retries and more | You want one system for the whole app, and the team is up for learning it |
+
+You may not need result-guard. neverthrow's own `Result.fromThrowable` and `ResultAsync.fromPromise` cover the basics of `guard()`, and it uses neverthrow's types, so you can add it or drop it one function at a time.
+
+For linting, [eslint-plugin-neverthrow](https://www.npmjs.com/package/eslint-plugin-neverthrow) also catches unhandled Results. Its last release was in 2022.
 
 ## Design decisions, and why
 
@@ -104,7 +127,7 @@ export default [
 
 **Default errors stay honest.** The only thing genuinely inferable from an arbitrary `catch (e)`, with no knowledge of the call site, is whether `e` was a real `Error` instance. `DefaultGuardError` stops exactly there. It does not try to guess whether something was a validation error, a network error, or a database error from shape or message content — a library that claims to infer that from a generic wrapper is either overfitting to one framework's exceptions or handing you a type that looks more precise than it is.
 
-**The lint rule is where "Rust-like" is actually earned.** TypeScript's type system won't force anyone to look at the `Err` branch — there's no equivalent of `#[must_use]`. `no-unhandled-result` is the enforcement mechanism for that.
+**The lint rule is where "Rust-like" is actually earned.** TypeScript's type system won't force anyone to look at the `Err` branch — there's no equivalent of `#[must_use]`. `no-unhandled-result` and `no-unchecked-result-access` are the enforcement mechanism for that.
 
 ## Scope & Limitations
 
@@ -121,26 +144,21 @@ This is deliberate: double-guarding and throwing-`Result` are explicit and type-
 
 `guard()` is for plain functions (sync or async) and class methods. It is **not** special-cased for generators or async generators — passing a generator function wraps the generator object as `Ok(theGenerator)`, it does not iterate or await it. That's a deliberate v1 non-goal, not an oversight: generator control flow (lazy `yield`, iteration, `next()`-driven stepping) doesn't map onto a single `Result`/`ResultAsync` the way a function's return value does, and `guard(fn)`'s whole job is "wrap the return value." If you need to guard generator-based code, call `.next()` (or iterate) explicitly and `guard()` the step function. The test in `packages/core/test/guard.edge.test.ts` locks this behavior.
 
-### Flow analysis (phase 2 — scaffold only)
+### What the lint rules can't see
 
-`no-unchecked-result-access` is **not implemented yet**. It is registered so enabling it fails loudly (it reports a "not implemented" error on every file) instead of silently passing. The intended detection is the sneakier case `no-unhandled-result` can't catch: a `Result` captured in a variable and accessed via `.value`/`.error` before being checked,
-
-```ts
-const r = doWork();
-return r.value; // r may be an Err — unsafe
-```
-
-That needs real control-flow analysis and is scoped as a later, separate rule.
+Both rules rely on TypeScript types. A Result typed as `any` isn't recognized, and a function that returns `Promise<Result<T, E>>` (rather than `ResultAsync`) isn't flagged when you forget to await it.
 
 ## Codemod
 
-A CLI rewrites throw-based functions in a file into `Result`-returning functions (throw → `return err(...)`, early return → `return ok(...)`, body wrapped in `try/catch` returning `err(e)`). It is conservative: it only touches function/arrow bodies and never renames or removes code. Review the output before shipping.
+A CLI rewrites functions that throw into functions that return a `Result`: `throw x` becomes `return err(x)`, `return v` becomes `return ok(v)`, and the body is wrapped in a `try/catch` that returns `err(e)`.
+
+It converts function declarations and functions assigned to a variable, and only if they contain a `throw` they don't catch themselves. Inline callbacks, class methods and generators are left alone. Review the output before shipping: callers now get a `Result`, and the two ESLint rules help you find the ones that ignore it.
 
 ```sh
 pnpm run codemod path/to/module.ts path/to/module.guarded.ts
 ```
 
-The codemod output emits `ok(...)`/`err(...)` calls; add `import { ok, err } from "@chejholloway/result-guard"` (or `neverthrow`) to the result, then adjust signatures to `Result<T, ...>` by hand.
+It isn't published to npm, so clone this repo to run it. The output calls `ok(...)`/`err(...)`; add `import { ok, err } from "@chejholloway/result-guard"` (or `neverthrow`) to the result, then adjust signatures to `Result<T, ...>` by hand.
 
 ## Testing
 
@@ -149,10 +167,11 @@ Two runners, one suite. The **same** matcher tests run under Vitest and Jest (th
 | Suite | Count | Command |
 | --- | --- | --- |
 | Core (`guard()`, `@ResultGuard()`, type-only tests) | 27 | `pnpm --filter @chejholloway/result-guard test` |
-| ESLint plugin rules | 14 | `pnpm --filter @chejholloway/eslint-plugin-result-guard test` |
+| ESLint plugin rules | 47 | `pnpm --filter @chejholloway/eslint-plugin-result-guard test` |
 | Matchers (Vitest) | 19 | `pnpm --filter @chejholloway/result-guard-vitest test` |
 | Matchers (Jest) | 19 | `pnpm --filter @chejholloway/result-guard-vitest test:jest` |
-| **Total** | **79** | `pnpm run test` (all suites + typecheck) |
+| Codemod | 15 | `pnpm run test:codemod` |
+| **Total** | **127** | `pnpm run test` (all suites except Jest, + typecheck) |
 
 `pnpm run test` runs every Vitest suite and typecheck; the 19 matcher tests are additionally exercised under Jest. CI gates on all of them (see [`.github/workflows/ci.yml`](./.github/workflows/ci.yml)).
 

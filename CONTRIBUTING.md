@@ -27,7 +27,7 @@ The bar for code review is: **a behavior is only "done" when a test locks it in.
 - [ ] **Spec-first.** `guard()` is spec-literal by design: it does **not** flatten an already-`Result` value, and a *thrown* `Result` passes through verbatim (`throw ok(1)` → `Ok(1)`). Do not "fix" this behavior — it is locked by `packages/core/test/guard.test-d.ts` and `guard.edge.test.ts`.
 - [ ] **Dual-runner parity.** The vitest package's matcher tests run under Vitest **and** Jest from the same files. A matcher change must pass both. Never fork the two runners' expectations.
 - [ ] **Don't drop a `Result`.** New examples and docs must not trigger `no-unhandled-result`. `void doWork()` and `const r = doWork()` are fine; a bare `doWork();` is not.
-- [ ] **Non-goals stay non-goals.** Generators/async-generators are intentionally not guarded (see README "Scope & Limitations"). `no-unchecked-result-access` is a phase-2 scaffold that reports "not implemented" — don't pretend it works.
+- [ ] **Non-goals stay non-goals.** Generators/async-generators are intentionally not guarded (see README "Scope & Limitations").
 - [ ] **Self-lint the plugin.** If you change `packages/eslint-plugin`, run `pnpm --filter @chejholloway/eslint-plugin-result-guard run lint:self` so the plugin's own rules pass on its source.
 
 ## Branch strategy

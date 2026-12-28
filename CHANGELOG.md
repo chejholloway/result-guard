@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.0 – 2026-12-28
+
+  - feat(eslint): `no-unchecked-result-access` now works. It flags `.value`, `.error`, `_unsafeUnwrap()` and `_unsafeUnwrapErr()` before the Result is checked. In 0.1.x it reported "not implemented" on every file
+  - fix(codemod): only convert named functions with a `throw` that escapes them. Callbacks and functions that never throw were rewritten too
+  - fix(codemod): await returned promises in async functions, keep existing `try/catch` blocks working, and return a Result from every path
+  - docs: correct the package names in the install instructions, and add a comparison with neverthrow, zod and Effect
+
 ## Unreleased – 2026-08-06
 
   - docs(docs): 🏷️ add npm/license/node/pnpm badges to README 📋 add 14 topics section for discoverability ✅ add F1-F7 audit completion log to STATUS 🧪 document CI workflows ready for merge 🚀 note v0.1.1 release milestone 📝 update STATUS with Jest config leak fix

@@ -1,11 +1,11 @@
-# result-guard-vitest
+# @chejholloway/result-guard-vitest
 
-Vitest matchers for asserting on [neverthrow](https://github.com/supermacro/neverthrow) `Result`/`ResultAsync` values.
+Vitest and Jest matchers for asserting on [neverthrow](https://github.com/supermacro/neverthrow) `Result`/`ResultAsync` values.
 
 ## Install
 
 ```bash
-npm install -D result-guard-vitest
+npm install -D @chejholloway/result-guard-vitest
 ```
 
 Add it to your Vitest config:
@@ -14,15 +14,24 @@ Add it to your Vitest config:
 // vitest.config.ts
 export default defineConfig({
   test: {
-    setupFiles: ["result-guard-vitest"],
+    setupFiles: ["@chejholloway/result-guard-vitest"],
   },
 });
+```
+
+Or to your Jest config:
+
+```js
+// jest.config.js
+module.exports = {
+  setupFilesAfterEnv: ["@chejholloway/result-guard-vitest/jest.setup.cjs"],
+};
 ```
 
 ## Usage
 
 ```ts
-import { guard } from "result-guard";
+import { guard } from "@chejholloway/result-guard";
 
 const guardedFetch = guard(fetchUser);
 
@@ -38,7 +47,7 @@ test("returns Err for an empty id", async () => {
 });
 ```
 
-`toMatchOk`/`toMatchErr` support the same partial matchers as `toMatchObject` — `expect.objectContaining(...)` works fine.
+`toMatchOk`/`toMatchErr` compare the whole value. To match only part of it, use `expect.objectContaining(...)`.
 
 If you pass an un-awaited `ResultAsync` directly, the matchers give you a specific error telling you to await it first, instead of a confusing generic assertion failure.
 
