@@ -1,50 +1,109 @@
 import { ESLintUtils } from "@typescript-eslint/utils";
+import type { TSESTree } from "@typescript-eslint/utils";
+import type * as ts from "typescript";
+
+type Variant = "Ok" | "Err";
+
+/** Which variant each member is safe on. On the other one it is `undefined` or throws. */
+const SAFE_ON = new Map<string, Variant>([
+  ["value", "Ok"],
+  ["error", "Err"],
+  ["_unsafeUnwrap", "Ok"],
+  ["_unsafeUnwrapErr", "Err"],
+]);
 
 /**
- * Phase-2 flow-analysis rule (SCAFFOLD ONLY).
+ * Flags reading a Result's value or error where it has not been checked.
  *
- * Why this exists as a placeholder: the existing `no-unhandled-result` rule
- * only catches a `Result` dropped as a bare statement. It does NOT catch the
- * sneakier case where a `Result` is captured in a variable and then accessed
- * unsafely before being checked, e.g.
+ * There is no flow analysis here because TypeScript already does it: `isOk()`
+ * and `isErr()` are type guards, so the type of `r` at a given line says which
+ * variants are still possible there. The rule asks for that type.
  *
- *     const r = doWork();
- *     return r.value;   // r might be an Err -- .value is unsafe here
- *
- * Detecting that requires real control-flow analysis: tracking whether a
- * `Result`-typed binding has been narrowed to Ok/Err along every path before
- * a `.value` / `.error` access. That is a non-trivial dataflow pass and is
- * intentionally out of scope for v1.
- *
- * Until it is implemented, the rule reports itself as not implemented so that
- * any attempt to enable it in a config fails loudly instead of silently doing
- * nothing. See README "Future work" for the intended behavior and the test
- * `no-unchecked-result-access.test.ts` for the detection it should one day do.
+ * TypeScript itself rejects a plain unchecked `r.value`. It accepts
+ * `r._unsafeUnwrap()` and anything behind a cast, which is where this rule
+ * earns its keep.
  */
 export const noUncheckedResultAccess = ESLintUtils.RuleCreator.withoutDocs({
   name: "no-unchecked-result-access",
   meta: {
     type: "problem",
     docs: {
-      description:
-        "Disallow unsafe access to a Result's value/error before it has been checked (phase-2 flow analysis; not yet implemented)",
+      description: "Disallow reading a Result's value or error before checking which one it holds",
     },
     schema: [],
     messages: {
-      notImplemented:
-        "eslint-plugin-result-guard/no-unchecked-result-access is not implemented yet. " +
-        "It requires control-flow analysis to detect unsafe `.value`/`.error` access on a " +
-        "Result binding before it has been checked. See README 'Future work'.",
+      unchecked:
+        "`{{member}}` is only safe on {{safeOn}}, but this Result {{state}}. " +
+        "Check it with .isOk() or .isErr() first, or use .match() or .unwrapOr().",
     },
   },
   defaultOptions: [],
   create(context) {
-    // Scaffold: refuse to silently do nothing. Emit a clear "not implemented"
-    // report on every file so enabling the rule fails loudly in CI/review
-    // instead of passing vacuously. The real dataflow check belongs in phase 2.
+    const services = ESLintUtils.getParserServices(context);
+    const checker = services.program.getTypeChecker();
+
+    function variantOf(type: ts.Type): Variant | undefined {
+      const name = type.getSymbol()?.getName();
+      if (name !== "Ok" && name !== "Err") return undefined;
+      // Other libraries have an `Ok` too, so also require neverthrow's guards.
+      return type.getProperty("isOk") && type.getProperty("isErr") ? name : undefined;
+    }
+
+    /** The variants a node can still hold at this point; empty when it is not a Result. */
+    function possibleVariants(node: TSESTree.Node): Set<Variant> {
+      const type = services.getTypeAtLocation(node);
+      const resolved = checker.getBaseConstraintOfType(type) ?? type;
+      const members = resolved.isUnion() ? resolved.types : [resolved];
+      return new Set(members.map(variantOf).filter((variant) => variant !== undefined));
+    }
+
+    // `(r as Ok<T, E>).value` and `(r as any).value` claim a check that never
+    // happened, so look at the type of `r` itself.
+    function withoutAssertions(node: TSESTree.Node): TSESTree.Node {
+      while (
+        node.type === "TSAsExpression" ||
+        node.type === "TSTypeAssertion" ||
+        node.type === "TSNonNullExpression" ||
+        node.type === "TSSatisfiesExpression"
+      ) {
+        node = node.expression;
+      }
+      return node;
+    }
+
+    function check(source: TSESTree.Node, member: string | undefined, reportNode: TSESTree.Node) {
+      const safeOn = member === undefined ? undefined : SAFE_ON.get(member);
+      if (!member || !safeOn) return;
+
+      const variants = possibleVariants(withoutAssertions(source));
+      if (variants.size === 0 || (variants.size === 1 && variants.has(safeOn))) return;
+
+      context.report({
+        node: reportNode,
+        messageId: "unchecked",
+        data: {
+          member,
+          safeOn,
+          state: variants.size === 1 ? `is ${[...variants][0]} here` : "has not been checked",
+        },
+      });
+    }
+
+    function propertyName(key: TSESTree.Node, computed: boolean): string | undefined {
+      if (!computed && key.type === "Identifier") return key.name;
+      return key.type === "Literal" && typeof key.value === "string" ? key.value : undefined;
+    }
+
     return {
-      Program() {
-        context.report({ loc: { line: 1, column: 0 }, messageId: "notImplemented" });
+      MemberExpression(node) {
+        check(node.object, propertyName(node.property, node.computed), node.property);
+      },
+      VariableDeclarator(node) {
+        if (node.id.type !== "ObjectPattern" || !node.init) return;
+        for (const property of node.id.properties) {
+          if (property.type !== "Property") continue;
+          check(node.init, propertyName(property.key, property.computed), property.key);
+        }
       },
     };
   },
