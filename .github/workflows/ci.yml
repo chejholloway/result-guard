@@ -82,6 +82,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm -r run test
+      - run: pnpm run test:codemod
       - name: Upload coverage
         if: ${{ always() }}
         continue-on-error: true

@@ -32,6 +32,7 @@ jobs:
       - run: pnpm run lint
       - run: pnpm -r run lint:self
       - run: pnpm -r run test
+      - run: pnpm run test:codemod
       - run: pnpm --filter @chejholloway/result-guard-vitest run test:jest
       - run: pnpm -r run build
       # The whole point of a release gate: the tarballs npm will actually
